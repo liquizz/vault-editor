@@ -1,5 +1,6 @@
 mod audio;
 use audio::{Cue, play};
+mod history;
 mod inventory;
 mod roster;
 mod terminal;
@@ -18,6 +19,8 @@ struct Download {
     url: String,
     name: String,
     summary: String,
+    bytes: Arc<[u8]>,
+    revision: Option<u32>,
     demo: bool,
 }
 
@@ -51,6 +54,8 @@ fn open_bytes(bytes: &[u8], name: String, demo: bool) -> Result<Download, &'stat
         url,
         name: format!("{stem}-copy.sav"),
         summary: name,
+        bytes: result.file.into(),
+        revision: None,
         demo,
     })
 }
@@ -62,7 +67,12 @@ fn blob_url(bytes: &[u8]) -> Result<String, &'static str> {
 }
 
 #[component]
-fn Workspace(save: Arc<Save>, filename: String, demo: bool) -> impl IntoView {
+fn Workspace(
+    save: Arc<Save>,
+    filename: String,
+    demo: bool,
+    history: history::Session,
+) -> impl IntoView {
     use Resource::*;
     let groups = [
         (
@@ -98,10 +108,10 @@ fn Workspace(save: Arc<Save>, filename: String, demo: bool) -> impl IntoView {
     }
     let original = StoredValue::new(initial.clone());
     let drafts = RwSignal::new(initial);
-    let link = RwSignal::new(None::<String>);
+    let link = RwSignal::new(None::<(String, Arc<[u8]>)>);
     let error = RwSignal::new(false);
     let release = move || {
-        if let Some(url) = link.get_untracked() {
+        if let Some((url, _)) = link.get_untracked() {
             let _ = Url::revoke_object_url(&url);
         }
     };
@@ -214,7 +224,7 @@ fn Workspace(save: Arc<Save>, filename: String, demo: bool) -> impl IntoView {
             match save
                 .export_with_inventory(&edits, &people.drafts.get(), &items)
                 .ok()
-                .and_then(|copy| blob_url(&copy.file).ok())
+                .and_then(|copy| blob_url(&copy.file).ok().map(|url| (url, copy.file.into())))
             {
                 Some(url) => {
                     play(Cue::Verified);
@@ -300,9 +310,9 @@ fn Workspace(save: Arc<Save>, filename: String, demo: bool) -> impl IntoView {
             <div class="diffs">{resource_review}{residents_review}{inventory_review}</div>
             <button class="primary" on:click=prepare_edit hidden=move||link.get().is_some()
                 disabled=move ||count().is_none_or(|n|n==0)>"Verify changes"</button>
-            {move ||link.get().map(|url| if demo{
+            {move ||link.get().map(|(url,bytes)| if demo{
                 view!{<p role="status">"Demo changes verified. Open your own save to download a copy."</p>}.into_any()
-            }else{view!{<a class="primary" href=url download=filename.clone()>"Download edited copy ↓"</a>}.into_any()})}
+            }else{view!{<a class="primary" href=url download=filename.clone()>"Download edited copy ↓"</a>{history.button(filename.clone(),bytes,false)}}.into_any()})}
             {move ||error.get().then(||view!{<p role="alert">"Export failed. Try another value."</p>})}
         </aside>
         </div>
@@ -387,14 +397,14 @@ fn App() -> impl IntoView {
         </div></header>
         <main on:input=input_sound>
         {move ||match download.get(){
-            Some(item)=>view!{
+            Some(item)=>{let history=history::Session::new(item.revision); view!{
                 <div class="file">
-                    <div><small>{if item.demo{"DEMO · SAMPLE DATA"}else{"VERIFIED SAVE"}}</small><h1>{item.summary}</h1></div>
+                    <div><small>{if item.demo{"DEMO · SAMPLE DATA"}else{"VERIFIED SAVE"}}</small><h1>{item.summary.clone()}</h1></div>
                     <button on:click=move |_|{play(Cue::Close);clear()}>"Close file"</button>
                 </div>
-                <Workspace save=item.save filename=item.edited_name demo=item.demo/>
-                {(!item.demo).then(||view!{<a class="original" href=item.url download=item.name>"Download unchanged copy ↓"</a>})}
-            }.into_any(),
+                <Workspace save=item.save filename=item.edited_name demo=item.demo history=history/>
+                {(!item.demo).then(||view!{<a class="original" href=item.url download=item.name>"Download unchanged copy ↓"</a>{history.button(item.summary,item.bytes,true)}})}
+            }.into_any()},
             None=>view!{
                 <section class="landing">
                     <div class="titlebar"><span>"VAULT ACCESS TERMINAL"</span><span aria-hidden="true">"SYS. 07"</span></div>
@@ -421,6 +431,7 @@ fn App() -> impl IntoView {
                         })}
                     </div>
                 </section>
+                <history::History busy=busy set_busy=set_busy set_download=set_download/>
             }.into_any()
         }}
         </main>

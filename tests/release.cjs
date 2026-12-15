@@ -87,6 +87,9 @@ async function check(engine) {
     assert.equal(await caps.inputValue(), "42");
     assert(await verify.isDisabled());
     assert.deepEqual(requests, []);
+    await page.getByText("Close file").tap();
+    await require("./history.cjs")(page, requests);
+    assert.deepEqual(requests, []);
     assert.deepEqual(errors, []);
     console.log(engine.name() + " release workflow passed");
   } finally {

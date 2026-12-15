@@ -25,6 +25,16 @@ Choose **CRT ON** in the header to turn off the scanlines, glow and blinking cur
 3. Check **Review changes** beside the editor or below it on [mobile](docs/mobile-inventory.png). Choose an edit to undo it or **Reset all** to revert the entire draft.
 4. Choose **Verify changes**, then **Download edited copy**. Further edits invalidate the verified download. Closing the file or refreshing discards the draft.
 
+## Local history
+
+History is optional. Opening, editing, verifying and downloading alone never add a revision. The demo cannot be saved.
+
+- Choose **Save original to history** below the workspace to keep a verified copy of the imported file. Choose **Save edit to history** after verifying changes to keep that version. Each click creates a separate revision.
+- Close the file and expand **Local history** on the start screen. Revisions appear newest first with a filename, local timestamp and ID. **From #** identifies the saved source revision. To build a chain, reopen a revision before editing it. Edits from the same source are siblings.
+- **Reopen** checks the save again. **Export** prepares a verified download link. **Delete** asks for confirmation and removes only that revision. Derived copies keep their source ID.
+
+IndexedDB stores game-encrypted files and readable metadata in this browser profile for this origin. There is no extra password. Anyone using the profile and other apps on the same origin can access the data. Clearing site data, private browsing or browser storage cleanup can remove it. Keep independent backups. When storage is blocked or full, download your copy directly.
+
 ## Resources
 
 | Group | Resources | Accepted values |
@@ -56,7 +66,7 @@ Search by original name or ID, then select a dweller. Drafts stay attached to th
 
 Missing or ambiguous roster data can disable editing. A duplicate dweller ID disables the roster. Resource downloads remain available independently.
 
-Keep an independent backup. Export has been tested with a [public sample](https://github.com/dneverson/fallout-shelter-save-editor/tree/HEAD/public/baseline), but loading the result in-game is still unverified. Files stay in memory until closed or refreshed.
+Keep an independent backup. Export has been tested with a [public sample](https://github.com/dneverson/fallout-shelter-save-editor/tree/HEAD/public/baseline), but loading the result in-game is still unverified. Unsaved drafts stay in memory until closed or refreshed.
 
 ## Run locally
 
@@ -94,7 +104,7 @@ node tests/browser.cjs
 node tests/release.cjs
 ```
 
-The full Chromium suite covers the editor, terminal, audio and layout. The release suite uses Chromium, Firefox and WebKit at 320 pixels wide with touch enabled. It checks keyboard focus, accessible validation messages, reset, repeated downloads, exact bytes, reimport and network activity during processing. Set `VAULT_URL` to test a hosted build.
+The full Chromium suite covers the editor, terminal, audio and layout. The release suite uses Chromium, Firefox and WebKit at 320 pixels wide with touch enabled. It checks keyboard focus, accessible validation messages, reset, repeated downloads, exact bytes, reimport and network activity during processing. It also covers optional history, parent IDs, deletion, storage denial and failed writes. Set `VAULT_URL` to test a hosted build.
 
 Real iOS Safari, Android Chrome, screen reader announcements and in-game loading still need manual verification. Keep the original save backed up separately. Try changes on a disposable profile and restore your backup if the game fails to load or retain them.
 

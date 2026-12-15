@@ -66,8 +66,8 @@ Caps are a proposed first field. The old code identifies no editable fields.
 
 ### 4. Add optional browser history
 
-- [ ] Offer opt-in IndexedDB storage for encrypted save copies, IDs, filenames, timestamps and parent revision IDs. Explain that history is specific to the browser and site, can be cleared and is unsuitable as the only backup.
-- [ ] Support list, reopen, export and confirmed deletion. Keep editing and downloading available when storage is denied or full.
+- [x] Offer opt-in IndexedDB storage for encrypted save copies, IDs, filenames, timestamps and parent revision IDs. Explain that history is specific to the browser and site, can be cleared and is unsuitable as the only backup.
+- [x] Support list, reopen, export and confirmed deletion. Keep editing and downloading available when storage is denied or full.
 
 - [ ] Add resource or dweller edits individually once each has a confirmed schema, validation rules, a focused diff test and an in-game check.
 
