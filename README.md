@@ -10,6 +10,8 @@ Choose **Try demo** to explore the editor with fictional data. The demo supports
 
 The [start screen](docs/terminal.png) accepts `open` and `demo` at the `VLT:/>` prompt. With a save loaded, type `overview`, `resources`, `dwellers` or `inventory` to navigate. Enter `help` for the commands available on the current screen. Commands only trigger local interface actions.
 
+Type the first letters of a command to see a muted inline suggestion. Press **Tab** or **Right Arrow**, or tap the **Tab** button to complete it. **Escape** dismisses the suggestion. **Enter** runs the command.
+
 Choose **CRT ON** in the header to turn off the scanlines, glow and blinking cursor. The cursor also respects reduced-motion preferences. The [VT323 typeface](web/fonts/OFL.txt) is bundled locally under the SIL Open Font License.
 
 ## Workflow

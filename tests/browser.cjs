@@ -27,7 +27,17 @@ const { chromium } = require("playwright"),
       await prompt.fill(value);
       await prompt.press("Enter");
     };
-    await command("help");
+    const line = p.getByLabel("Terminal command");
+    const suffix = p.locator(".ghost b");
+    await line.fill("de");
+    assert.equal(await suffix.textContent(), "mo");
+    assert.equal(await line.inputValue(), "de");
+    await line.press("Escape");
+    assert.equal(await suffix.count(), 0);
+    await line.fill("h");
+    await p.getByRole("button", { name: "Complete help" }).click();
+    assert.equal(await line.inputValue(), "help");
+    await line.press("Enter");
     await p
       .locator(".response")
       .getByText(/open.*demo/)
@@ -40,9 +50,21 @@ const { chromium } = require("playwright"),
     ]);
     await chooser.setFiles([]);
     await command("DEMO");
-    await command("resources");
+    await line.fill("de");
+    assert.equal(await suffix.count(), 0);
+    await line.fill("res");
+    assert.equal(await suffix.textContent(), "ources");
+    await line.press("ArrowLeft");
+    assert.equal(await suffix.count(), 0);
+    await line.press("End");
+    await line.press("Tab");
+    assert.equal(await line.inputValue(), "resources");
+    await line.press("Enter");
     await p.locator("#caps").waitFor();
-    await command("overview");
+    await line.fill("Ov");
+    await line.press("ArrowRight");
+    assert.equal(await line.inputValue(), "Overview");
+    await line.press("Enter");
     await p.locator(".banner").waitFor();
     await p.getByText("Close file").click();
     const requests = [];
