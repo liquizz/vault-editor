@@ -142,7 +142,11 @@ fn workspace_prompt(
                 if let Some(plan) = planner
                     && matches!(cmd, "undo" | "redo")
                 {
-                    plan.history(cmd);
+                    plan.editor().history(cmd);
+                } else if let (Some(plan), Some(name)) =
+                    (planner, cmd.strip_prefix("blueprint save "))
+                {
+                    plan.book.save_named(name);
                 } else {
                     tools.run(cmd);
                 }
@@ -248,7 +252,16 @@ fn Workspace(
     let residents = (!save.roster().is_empty()).then(|| roster::panel(people, invalidate));
     let tab = RwSignal::new("Overview");
     let tools = layout::Tools::new();
-    let planner = layout.map(|data| layout::Planner::new(data, drafts, invalidate));
+    let inputs = Memo::new(move |_| {
+        if !people.valid() {
+            return None;
+        }
+        let items = stock.edits()?;
+        let values = format!("{:?}|{:?}|{:?}", drafts.get(), people.drafts.get(), items);
+        Some(vault_core::fingerprint(values.as_bytes()))
+    });
+    let planner = layout
+        .map(|data| layout::Planner::new(data, drafts, save.fingerprint(), inputs, invalidate));
     let map = planner.map(|plan| layout::panel(plan, people, tab, tools));
     let review = planner.map(|plan| plan.review(people));
     let population = save.roster().len();
@@ -311,7 +324,9 @@ fn Workspace(
     }).collect_view();
     let changes = resource_changes(original, drafts);
     let count = move || change_count(people, stock, changes, planner);
-    Effect::new(move |_| dirty.set(count() != Some(0) && !saved.get()));
+    Effect::new(move |_| {
+        dirty.set((count() != Some(0) && !saved.get()) || planner.is_some_and(|p| p.book.dirty()))
+    });
     let prepare_edit = move |_| {
         let Some(edits) = changes.get().filter(|_| count().is_some_and(|n| n > 0)) else {
             return;
@@ -392,7 +407,7 @@ fn Workspace(
         </section>
         <aside class="review">
             <div class="review-head"><h3>"Review changes"</h3>
-                <button disabled=move||count()==Some(0) on:click=move |_|{invalidate();if let Some(plan)=planner{plan.reset()}stock.reset();people.drafts.set(Default::default());drafts.set(original.get_value());}>"Reset all"</button>
+                <button disabled=move||count()==Some(0)||planner.is_some_and(|p|p.book.active.get()) on:click=move |_|{invalidate();if let Some(plan)=planner{plan.reset()}stock.reset();people.drafts.set(Default::default());drafts.set(original.get_value());}>"Reset all"</button>
             </div>
             <strong role="status">{move ||match count(){
                 None=>"Fix invalid values".to_owned(),
@@ -501,7 +516,7 @@ fn App() -> impl IntoView {
             <div class="titlebar"><span>"Session warning"</span><span aria-hidden="true">"[ ! ]"</span></div>
             <div class="discard-body">
                 <h2 id="discard-title">"Discard changes?"</h2>
-                <p id="discard-detail">"Returning to the main screen will discard your unsaved edits. Your original file and saved history will stay intact."</p>
+                <p id="discard-detail">"Returning to the main screen will discard unsaved edits and blueprint changes. Your original file and saved history will stay intact."</p>
                 <form method="dialog">
                     <button class="primary" autofocus>"Keep editing"</button>
                     <button on:click=move |_|{play(Cue::Close);clear()}>"Discard changes"</button>

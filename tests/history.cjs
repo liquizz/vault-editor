@@ -33,7 +33,7 @@ module.exports = async function history(page, requests, reloadPage) {
     await page.evaluate(async () =>
       (await indexedDB.databases()).map((row) => row.name),
     ),
-    [],
+    ["vault-editor-blueprints"],
   );
   await open();
   await page.getByText("Save original to history").click();

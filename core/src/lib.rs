@@ -76,6 +76,9 @@ pub struct Save {
 }
 
 impl Save {
+    pub fn fingerprint(&self) -> String {
+        fingerprint(&self.plain)
+    }
     pub fn layout(&self) -> Option<Layout> {
         rooms::locate(&self.plain)
     }
@@ -323,4 +326,9 @@ impl Save {
 
 pub fn verified_copy(input: &[u8]) -> Result<CopyResult, Error> {
     Save::open(input)?.export(None)
+}
+
+pub fn fingerprint(data: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    format!("{:x}", Sha256::digest(data))
 }

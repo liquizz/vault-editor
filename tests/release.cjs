@@ -103,6 +103,15 @@ async function check(engine) {
         .evaluate((el) => el.scrollWidth <= el.clientWidth),
     );
     await page.getByText("No changes", { exact: true }).waitFor();
+    assert.deepEqual(await page.evaluate(() => indexedDB.databases()), []);
+    await page.getByText("New blueprint").tap();
+    await page.locator(".candidates button").first().tap();
+    await page.getByText("Confirm transfer").tap();
+    await page.getByLabel("Blueprint name").fill("Diner");
+    await page.getByText("Save plan", { exact: true }).tap();
+    await page.getByText("Local plans up to date.").waitFor();
+    await page.getByText("Close plan").tap();
+    await page.getByText("No changes", { exact: true }).waitFor();
     await page.locator("nav").getByText("Resources").tap();
     await page.locator("#caps").fill("101");
     await page.getByText("Verify changes").tap();

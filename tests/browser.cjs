@@ -509,6 +509,7 @@ const { chromium } = require("playwright"),
     );
     assert.deepEqual(pageErrors, []);
     console.log("Inventory and audio workflows passed");
+    await require("./blueprints.cjs")(browser);
   } finally {
     await browser.close();
   }

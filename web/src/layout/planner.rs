@@ -6,6 +6,8 @@ use vault_core::{
 
 #[derive(Clone, Copy)]
 pub struct Planner {
+    pub book: super::plans::Book,
+    pub sandbox: bool,
     pub draft: RwSignal<LayoutDraft>,
     pub index: RwSignal<usize>,
     pub list: RwSignal<bool>,
@@ -13,11 +15,11 @@ pub struct Planner {
     pub source: RwSignal<Option<usize>>,
     options: StoredValue<Vec<Placement>>,
     pub pending: RwSignal<Option<Placement>>,
-    budget: Memo<Option<u32>>,
+    pub(super) budget: Memo<Option<u32>>,
     pub upgrading: RwSignal<Option<Upgrade>>,
     pub transfer: RwSignal<Option<Transfer>>,
     pub dragging: RwSignal<Option<u32>>,
-    issue: RwSignal<Option<&'static str>>,
+    pub(super) issue: RwSignal<Option<&'static str>>,
     invalidate: Callback<()>,
 }
 
@@ -41,23 +43,30 @@ impl Planner {
     pub fn new(
         layout: Layout,
         drafts: RwSignal<Changes>,
+        source: String,
+        inputs: Memo<Option<String>>,
         invalidate: impl Fn() + Send + Sync + 'static,
     ) -> Self {
+        let budget = Memo::new(move |_| {
+            drafts.with(|d| {
+                Resource::Caps
+                    .normalize(d.get(&Resource::Caps)?)?
+                    .parse()
+                    .ok()
+            })
+        });
+        let draft = RwSignal::new(LayoutDraft::new(layout.clone()));
         Self {
-            budget: Memo::new(move |_| {
-                drafts.with(|d| {
-                    Resource::Caps
-                        .normalize(d.get(&Resource::Caps)?)?
-                        .parse()
-                        .ok()
-                })
-            }),
+            book: super::plans::Book::new(draft, budget, source, inputs),
+            sandbox: false,
+            budget,
+            draft,
             upgrading: RwSignal::new(None),
             transfer: RwSignal::new(None),
             dragging: RwSignal::new(None),
             list: RwSignal::new(layout.overlap),
             scale: RwSignal::new(1),
-            draft: RwSignal::new(LayoutDraft::new(layout)),
+
             index: RwSignal::new(0),
             source: RwSignal::new(None),
             options: StoredValue::new(Vec::new()),
@@ -67,7 +76,7 @@ impl Planner {
         }
     }
     pub fn count(self) -> usize {
-        self.draft.with(|d| d.actions().len())
+        self.draft.with(|d| d.groups().count())
     }
     pub fn cancel(self) {
         self.transfer.set(None);
@@ -77,7 +86,10 @@ impl Planner {
         self.pending.set(None);
         self.issue.set(None);
     }
-    fn change(self, f: impl FnOnce(&mut LayoutDraft) -> Result<(), &'static str>) {
+    pub(super) fn change(self, f: impl FnOnce(&mut LayoutDraft) -> Result<(), &'static str>) {
+        if self.sandbox && self.book.before.get_untracked() {
+            return;
+        }
         let mut next = self.draft.get_untracked();
         if let Err(message) = f(&mut next) {
             self.issue.set(Some(message));
@@ -85,7 +97,11 @@ impl Planner {
             return;
         }
         self.cancel();
-        self.invalidate.run(());
+        if !self.sandbox {
+            self.invalidate.run(());
+        } else {
+            self.book.clear_prompt();
+        }
         self.draft.set(next);
         play(Cue::Confirm);
     }
@@ -195,27 +211,34 @@ impl Planner {
     pub fn review(self, people: super::People) -> impl IntoView {
         let actions = move || {
             self.draft.with(|d| {
-                d.actions()
-                    .iter()
-                    .map(|&a| match a {
-                        LayoutAction::Transfer(t) => format!(
-                            "{} #{} · {} #{} → {} #{}",
-                            super::staff::name(people, t.id),
-                            t.id,
-                            label(&d.layout().rooms[t.source].kind),
-                            d.layout().rooms[t.source].id,
-                            label(&d.layout().rooms[t.target].kind),
-                            d.layout().rooms[t.target].id
-                        ),
-                        LayoutAction::Place(p) => describe(d.layout(), p),
-                        LayoutAction::Upgrade(u) => format!(
-                            "Upgrade {} #{} · L{} → L{} · −{} caps",
-                            label(&d.layout().rooms[u.index].kind),
-                            u.id,
-                            u.from,
-                            u.from + 1,
-                            u.cost
-                        ),
+                d.groups()
+                    .map(|(name, steps)| {
+                        if let Some(name) = name {
+                            return format!(
+                                "Blueprint · {name} · {}",
+                                super::plans::summary(steps)
+                            );
+                        }
+                        match steps[0] {
+                            LayoutAction::Transfer(t) => format!(
+                                "{} #{} · {} #{} → {} #{}",
+                                super::staff::name(people, t.id),
+                                t.id,
+                                label(&d.layout().rooms[t.source].kind),
+                                d.layout().rooms[t.source].id,
+                                label(&d.layout().rooms[t.target].kind),
+                                d.layout().rooms[t.target].id
+                            ),
+                            LayoutAction::Place(p) => describe(d.layout(), p),
+                            LayoutAction::Upgrade(u) => format!(
+                                "Upgrade {} #{} · L{} → L{} · −{} caps",
+                                label(&d.layout().rooms[u.index].kind),
+                                u.id,
+                                u.from,
+                                u.from + 1,
+                                u.cost
+                            ),
+                        }
                     })
                     .collect::<Vec<_>>()
             })

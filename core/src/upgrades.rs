@@ -1,7 +1,7 @@
 //! Preview prices v1. Sources and game-verification limits are in docs/vault-layout.md.
 use crate::{Changes, Error, LayoutDraft, Placement, Position, Resource, Room};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Upgrade {
     pub index: usize,
     pub id: u32,
@@ -10,7 +10,7 @@ pub struct Upgrade {
     pub cost: u32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum LayoutAction {
     Place(Placement),
     Transfer(crate::Transfer),

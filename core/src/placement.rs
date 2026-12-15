@@ -5,7 +5,7 @@ use std::collections::{BTreeSet, VecDeque};
 pub type Position = (u16, u16);
 type Check<T> = Result<T, &'static str>;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Placement {
     pub source: usize,
     pub from: Position,
@@ -45,7 +45,8 @@ impl Room {
 pub struct LayoutDraft {
     layout: Layout,
     done: Vec<LayoutAction>,
-    undone: Vec<LayoutAction>,
+    groups: Vec<(usize, Option<String>)>,
+    undone: Vec<(Vec<LayoutAction>, Option<String>)>,
 }
 
 impl LayoutDraft {
@@ -53,6 +54,7 @@ impl LayoutDraft {
         Self {
             layout,
             done: vec![],
+            groups: vec![],
             undone: vec![],
         }
     }
@@ -200,47 +202,96 @@ impl LayoutDraft {
     }
     pub(crate) fn commit_action(&mut self, step: LayoutAction) -> Check<()> {
         self.apply(step)?;
+        self.groups.push((1, None));
         self.undone.clear();
         Ok(())
     }
+    pub fn groups(&self) -> impl Iterator<Item = (Option<&str>, &[LayoutAction])> {
+        let mut rest = self.actions();
+        self.groups.iter().map(move |(size, name)| {
+            let (steps, tail) = rest.split_at(*size);
+            rest = tail;
+            (name.as_deref(), steps)
+        })
+    }
     pub fn undo(&mut self) -> Check<()> {
-        let step = self.done.pop().ok_or("Nothing to undo")?;
-        self.set(step, true);
-        self.undone.push(step);
+        let (size, name) = self.groups.pop().ok_or("Nothing to undo")?;
+        let steps = self.done.split_off(self.done.len() - size);
+        for &step in steps.iter().rev() {
+            self.set(step, true)
+        }
+        self.undone.push((steps, name));
         Ok(())
     }
-    pub fn redo(&mut self, budget: Option<u32>) -> Check<()> {
-        let step = *self.undone.last().ok_or("Nothing to redo")?;
-        if let LayoutAction::Upgrade(u) = step
-            && self.balance(budget)? < u.cost
-        {
-            return Err("Insufficient caps");
+    fn replay(
+        &mut self,
+        steps: &[LayoutAction],
+        name: Option<String>,
+        budget: Option<u32>,
+    ) -> Check<()> {
+        if steps.is_empty() {
+            return Err("Empty blueprint");
         }
-        self.apply(step)?;
-        self.undone.pop();
+        for &step in steps {
+            self.apply(step)?
+        }
+        if self.spent() > 0 {
+            self.balance(budget)?;
+        }
+        self.groups.push((steps.len(), name));
         Ok(())
     }
-    pub fn remove(&mut self, index: usize) -> Check<()> {
-        if index >= self.done.len() {
-            return Err("Unknown layout change");
+    pub fn proposal(&self, steps: &[LayoutAction], budget: Option<u32>) -> Check<Self> {
+        let mut branch = Self::new(self.layout.clone());
+        for &step in steps {
+            branch.commit_action(step)?;
         }
-        if index + 1 == self.done.len() {
-            return self.undo();
+        if branch.spent() > 0 {
+            branch.balance(self.balance(budget).ok())?;
         }
+        Ok(branch)
+    }
+    pub fn apply_plan(
+        &mut self,
+        name: String,
+        steps: &[LayoutAction],
+        budget: Option<u32>,
+    ) -> Check<()> {
         let mut next = self.clone();
-        let retained = next.done.split_off(index);
-        for &step in retained.iter().rev() {
-            next.set(step, true)
-        }
-        for step in retained.into_iter().skip(1) {
-            next.apply(step)
-                .map_err(|_| "A later placement depends on this change. Undo it first.")?;
-        }
+        next.replay(steps, Some(name), budget)?;
         next.undone.clear();
         *self = next;
         Ok(())
     }
+    pub fn redo(&mut self, budget: Option<u32>) -> Check<()> {
+        let mut next = self.clone();
+        let (steps, name) = next.undone.pop().ok_or("Nothing to redo")?;
+        next.replay(&steps, name, budget)?;
+        *self = next;
+        Ok(())
+    }
+    pub fn remove(&mut self, index: usize) -> Check<()> {
+        if index >= self.groups.len() {
+            return Err("Unknown layout change");
+        }
+        if index + 1 == self.groups.len() {
+            return self.undo();
+        }
+        let mut next = self.clone();
+        next.undone.clear();
+        while next.groups.len() > index {
+            next.undo()?;
+        }
+        next.undone.pop();
+        while next.can_redo() {
+            next.redo(Some(u32::MAX))
+                .map_err(|_| "A later placement depends on this change. Undo it first.")?;
+        }
+        *self = next;
+        Ok(())
+    }
     pub fn reset(&mut self) {
+        self.groups.clear();
         while let Some(step) = self.done.pop() {
             self.set(step, true)
         }
@@ -434,6 +485,40 @@ mod tests {
             .iter()
             .position(|r| r.position() == pos)
             .unwrap()
+    }
+
+    #[test]
+    fn blueprint_replays_atomically_above_existing_edits() {
+        let mut d = demo();
+        let lab = at(&d, (2, 10));
+        d.commit(d.preview(lab, (3, 3)).unwrap()).unwrap();
+        let original = d.actions().to_vec();
+        let mut branch = d.proposal(&[], Some(5000)).unwrap();
+        branch
+            .upgrade(branch.quote(lab).unwrap(), Some(5000))
+            .unwrap();
+        branch
+            .assign(branch.layout().transfer(3, lab).unwrap())
+            .unwrap();
+        let steps = branch.actions();
+        let mut bad = steps.to_vec();
+        bad.push(steps[0]);
+        assert!(d.apply_plan("Bad".into(), &bad, Some(5000)).is_err());
+        assert!(d.apply_plan("Over".into(), steps, Some(4499)).is_err());
+        assert_eq!(d.actions(), original);
+        assert_eq!(d.layout().rooms[lab].level, 2);
+        d.apply_plan("Alpha".into(), steps, Some(5000)).unwrap();
+        assert_eq!(d.groups().count(), 2);
+        assert_eq!(d.groups().last().unwrap(), (Some("Alpha"), steps));
+        d.undo().unwrap();
+        assert_eq!(d.actions(), original);
+        assert_eq!(d.layout().rooms[lab].position(), (3, 3));
+        assert!(d.redo(Some(4499)).is_err());
+        assert_eq!(d.actions(), original);
+        d.redo(Some(5000)).unwrap();
+        assert!(d.remove(0).is_err());
+        d.remove(1).unwrap();
+        assert_eq!(d.actions(), original);
     }
 
     #[test]

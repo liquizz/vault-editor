@@ -15,7 +15,9 @@ fn completion(commands: &[&str], typed: &str) -> Option<String> {
 }
 
 fn run_command(cmd: &str, commands: &[&str], message: RwSignal<String>, dispatch: impl Fn(&str)) {
-    if commands.contains(&"Layout") && cmd.starts_with("find ") {
+    if commands.contains(&"Layout")
+        && (cmd.starts_with("find ") || cmd.starts_with("blueprint save "))
+    {
         message.set(String::new());
         play(Cue::Confirm);
         dispatch(cmd);
@@ -85,7 +87,12 @@ pub fn prompt(commands: Vec<&'static str>, dispatch: impl Fn(&str) + 'static) ->
     let run = move |ev: web_sys::SubmitEvent| {
         ev.prevent_default();
         let Some(input) = entry.get() else { return };
-        let cmd = input.value().trim().to_ascii_lowercase();
+        let raw = input.value();
+        let raw = raw.trim();
+        let mut cmd = raw.to_ascii_lowercase();
+        if cmd.starts_with("blueprint save ") {
+            cmd.replace_range(15.., &raw[15..]);
+        }
         input.set_value("");
         ghost.set(None);
         let commands = options.get_value();

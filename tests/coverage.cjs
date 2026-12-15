@@ -8,21 +8,23 @@ const reports = require("istanbul-reports");
 // Trunk serves the IndexedDB module under a generated snippets directory.
 // Merge V8's separate script instances from before and after each reload.
 module.exports = async function writeCoverage(entries) {
-  const file = path.resolve("web/src/history.js");
-  const source = fs.readFileSync(file, "utf8");
+  const modules = ["history.js", "plans.js"];
   const coverageMap = createCoverageMap({});
   for (const entry of entries) {
-    if (!entry.url.endsWith("/src/history.js")) continue;
+    const name = modules.find((name) => entry.url.endsWith("/src/" + name));
+    if (!name) continue;
+    const file = path.resolve("web/src", name);
+    const source = fs.readFileSync(file, "utf8");
     if (entry.source !== source)
-      throw new Error("History source differs from the built module");
+      throw new Error("Module source differs from the built module");
     const converter = v8ToIstanbul(file, 0, { source });
     await converter.load();
     converter.applyCoverage(entry.functions);
     coverageMap.merge(converter.toIstanbul());
     converter.destroy();
   }
-  if (!coverageMap.files().length)
-    throw new Error("Missing browser coverage for history.js");
+  if (coverageMap.files().length !== modules.length)
+    throw new Error("Missing browser coverage for IndexedDB modules");
   const context = createContext({ dir: "coverage", coverageMap });
   reports.create("lcovonly").execute(context);
   reports.create("text-summary").execute(context);

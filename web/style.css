@@ -1665,3 +1665,82 @@ a.primary:hover,
   border: 2px dashed var(--bright);
   box-shadow: inset 0 0 14px #77ff8050;
 }
+.bp-tools {
+  background: var(--card);
+  border: 1px solid var(--line);
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+}
+.bp-row {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.bp-row small {
+  margin-right: auto;
+}
+.bp-tools button,
+.bp-tools select,
+.bp-tools input {
+  font: 20px/1.1 var(--display);
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  max-width: 100%;
+  min-width: 0;
+}
+.bp-tools select,
+.bp-tools input {
+  background: var(--base);
+  color: var(--bright);
+  width: 230px;
+}
+.bp-tools select {
+  padding-right: 22px;
+  appearance: auto;
+}
+.bp-tools button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--green);
+  text-shadow: none;
+}
+.bp-tools p,
+.bp-tools span {
+  font: 13px/1.5 var(--mono);
+  margin: 7px 0;
+}
+.bp-tools p:last-child {
+  margin-bottom: 0;
+}
+.bp-tools p button {
+  font-size: 16px;
+  padding: 4px 8px;
+  margin-left: 6px;
+}
+.bp-tools .bp-row:not(:first-child),
+.bp-tools > div + div .bp-row {
+  margin-top: 8px;
+}
+.bp-tools [role="status"] {
+  color: var(--bright);
+}
+.bp-tools .decision {
+  background: var(--row);
+  padding: 10px;
+}
+.layout [inert] {
+  opacity: 0.55;
+}
+@media (max-width: 600px) {
+  .bp-tools button {
+    flex-grow: 1;
+    font-size: 18px;
+    padding: 8px 6px;
+  }
+  .bp-row small,
+  .bp-tools select,
+  .bp-tools input {
+    width: 100%;
+  }
+}

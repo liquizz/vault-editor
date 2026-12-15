@@ -87,10 +87,10 @@ A transfer changes two ordered `dwellers` lists and one `savedRoom` reference in
 
 ### 5.6 · Plan, compare and apply blueprints
 
-- [ ] Start a sandbox from the current draft. Toggle between the starting layout and proposal at the same zoom and position. Summarize moves, upgrades, transfers and total cost. Flag unknown costs and show the remaining balance.
-- [ ] Save, reopen, rename and delete named plans locally on explicit request. Store versioned operations and a source fingerprint in IndexedDB. Keep plans separate from encrypted save history. Explain browser storage limits and allow in-memory planning if storage fails.
-- [ ] Check the source save and draft before applying. If either changed, show conflicts and require a fresh comparison. Validate all operations together. On confirmation, add the plan to Review changes as one undoable action. Never partially apply a failing plan.
-- [ ] Support `blueprint save Alpha` with confirmation before overwriting. Protect unsaved plans on exit. Canceling a plan leaves existing edits and their verification intact.
+- [x] Start a sandbox from the current draft. Toggle between the starting layout and proposal at the same zoom and position. Summarize moves, upgrades, transfers and total cost. Flag unknown costs and show the remaining balance.
+- [x] Save, reopen, rename and delete named plans locally on explicit request. Store versioned operations and a source fingerprint in IndexedDB. Keep plans separate from encrypted save history. Explain browser storage limits and allow in-memory planning if storage fails.
+- [x] Check the source save and draft before applying. If either changed, show conflicts and require a fresh comparison. Validate all operations together. On confirmation, add the plan to Review changes as one undoable action. Never partially apply a failing plan.
+- [x] Support `blueprint save Alpha` with confirmation before overwriting. Protect unsaved plans on exit. Canceling a plan leaves existing edits and their verification intact.
 
 **Done when** a user can compare two named alternatives, reopen one after reload against the same starting state, apply it and undo back to the exact prior draft. Test mismatched saves, changed drafts, storage denial and insufficient funds.
 

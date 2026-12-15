@@ -13,6 +13,7 @@ pub const COMMANDS: &[&str] = &[
     "overlay off",
     "undo",
     "redo",
+    "blueprint save Alpha",
 ];
 
 #[derive(Clone, Default, PartialEq)]

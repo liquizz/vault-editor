@@ -1,4 +1,5 @@
 mod planner;
+mod plans;
 mod staff;
 pub use planner::Planner;
 mod tools;
@@ -246,7 +247,8 @@ pub fn panel(
 ) -> impl IntoView {
     let key = window_event_listener(leptos::ev::keydown, move |ev| {
         if ev.key() == "Escape" {
-            plan.cancel()
+            plan.cancel();
+            plan.book.clear_prompt()
         }
     });
     on_cleanup(move || key.remove());
@@ -260,10 +262,13 @@ pub fn panel(
         tools.target.track();
         plan.cancel();
     });
-    move || {
-        plan.draft
-            .with(|d| render(d.layout().clone(), people, tab, tools, plan))
-    }
+    let map = move || {
+        let editor = plan.editor();
+        editor
+            .draft
+            .with(|d| render(d.layout().clone(), people, tab, tools, editor))
+    };
+    view! {{plans::panel(plan)}{map}}
 }
 
 fn render(
@@ -329,7 +334,18 @@ fn render(
         tools.filters.track();
         tab.track();
         if tab.get_untracked() == "Layout" {
-            center()
+            let pan = plan.book.pan.get_value();
+            plan.book.pan.set_value(None);
+            if let Some((x, y)) = pan {
+                request_animation_frame(move || {
+                    if let Some(el) = viewport.try_get_untracked().flatten() {
+                        el.set_scroll_left(x);
+                        el.set_scroll_top(y);
+                    }
+                })
+            } else {
+                center()
+            }
         }
     });
     let sizing = move || {
@@ -355,7 +371,7 @@ fn render(
         {controls}{report}
         <p hidden=move||count.get()!=0>"No matching rooms. Change the filters or choose Clear."</p>
         {data.overlap.then_some(view!{<p>"Room footprints overlap in this schematic. List view only."</p>})}
-        {planner::toolbar(selection)}
+        <div inert=move||plan.book.before.get()>{planner::toolbar(selection)}</div>
         <div class="blueprint" hidden=move||count.get()==0>
             <div class="viewport" node_ref=viewport tabindex="0" role="region" aria-label="Vault rooms">
                 <div class="floors" on:click=move|ev|plan.blank(&ev)
@@ -367,7 +383,7 @@ fn render(
             </div>
             <section class="inspector" aria-label="Room inspector"><div aria-live="polite">{details}</div>{mini}</section>
         </div>
-        {staff::panel(selection,people)}
+        <div inert=move||plan.book.before.get()>{staff::panel(selection,people)}</div>
         <p class="note">"Preview only · Layout changes cannot be downloaded yet · ◆ Rock"</p>
     }
 }

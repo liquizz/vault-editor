@@ -43,7 +43,7 @@ Try `find diner`, `scan vault`, `overlay power`, `overlay staffing`, `overlay fi
 2. Check the floor and column preview. Choose **Confirm** to update the draft, or **Cancel** or Escape to leave the layout alone. Swaps count as one change.
 3. Use **Undo** and **Redo** or type `undo` and `redo` for layout actions. Review changes lets you remove an earlier action if the remaining placements still work. **Reset layout** keeps your other edits.
 
-**Layout previews stay in memory.** Verify changes checks the combined encrypted preview and reopens it locally. Game compatibility is unconfirmed. Download and history for the edited copy are unavailable while layout changes are pending. To export your other changes, reset the layout and verify again. Closing or refreshing loses the preview.
+**Layout previews stay in memory.** Verify changes checks the combined encrypted preview and reopens it locally. Game compatibility is unconfirmed. Download and history for the edited copy are unavailable while layout changes are pending. To export your other changes, reset the layout and verify again. Closing or refreshing loses unsaved previews. Save a blueprint to keep its operations locally.
 
 Only supported idle, empty rooms with sufficient reference and task data are eligible. The schematic checks room widths, recorded rocks, overlap, possible merges and paths to the entrance via adjacent rooms and aligned elevators. Widths are approximate, floors use the save’s row numbers and diamonds mark recorded rocks within the displayed area. Elevators count toward the room total. If inferred room footprints overlap, only the list is available. Missing or unsupported room records can hide Layout without preventing other edits.
 
@@ -66,6 +66,18 @@ In **Try demo → Layout**, select the **Science lab** on floor 02. Under **Staf
 The picker uses your draft SPECIAL values and excludes equipment bonuses. Change Miles Chen’s Intelligence to 10 in **Dwellers**, then return to the lab to see the ranking change. **Fit** uses the first letter of the relevant stat and the room average. It does not predict production.
 
 Transfers are limited to eligible workers already assigned to supported rooms. Conflicting references, busy rooms and missing status data can prevent suggestions. Capacity is estimated at two workers per section. **Transfers are preview-only** until game saves confirm the effects on tasks and production.
+
+### Plan and compare blueprints
+
+1. Choose **Try demo → Layout → New blueprint**. The sandbox starts with your current draft and remaining caps. Upgrade the Science lab and transfer a worker. Your existing review and verification stay intact.
+2. Enter a name and choose **Save plan**, or type `blueprint save Alpha`. Undo the transfer and save as **Delta** to keep both alternatives.
+3. Switch between **Starting layout**, **Proposal** and **Compare saved…**. The map keeps its zoom and pan. The summary counts swaps as one move and includes estimated upgrades. Move and transfer costs are unknown and excluded.
+4. Choose **Proposal → Apply plan** and confirm. Review changes shows a single reversible layout preview. **Close plan** leaves the draft alone. Layout downloads remain disabled.
+5. After reload, open the same vault with the same starting edits. Under **Local plans**, select a saved name and choose **Open plan**. Change the name field and choose **Rename**, or choose **Delete plan** and confirm.
+
+![Blueprint proposal with a Science lab upgrade and one transfer](docs/blueprints.png)
+
+Plans are separate from save history. They contain names, operations and fingerprints of the source and starting edits. They do not contain the vault file. Anyone using this browser profile can access them. Clearing site data or browser storage eviction can erase plans. If storage is blocked, you can still plan and apply in memory. Keep the original file and a record of starting edits.
 
 ## Local history
 
@@ -161,6 +173,6 @@ The **SonarQube quality gate** job runs in CI on pushes to main and manual runs 
 - `SONAR_HOST_URL` holds the server base URL.
 - `SONAR_TOKEN` holds a project analysis token with Execute Analysis permission.
 
-CI collects JavaScript coverage from Chromium during the release suite. Run `COLLECT_COVERAGE=1 node tests/release.cjs` against a local build to reproduce `coverage/lcov.info`. The report merges execution of `web/src/history.js` across reloads. Rust tests run separately and are outside this JavaScript coverage report.
+CI collects JavaScript coverage from Chromium during the release suite. Run `COLLECT_COVERAGE=1 node tests/release.cjs` against a local build to reproduce `coverage/lcov.info`. The report merges execution of `web/src/history.js` and `web/src/plans.js` across reloads. Rust tests run separately and are outside this JavaScript coverage report.
 
 The scanner waits up to five minutes for the submitted analysis. Missing secrets, scan errors, a timeout or a failing gate fail CI and block Pages deployment. The last successful deployment stays live. Manual runs check the gate without deploying.
