@@ -8,12 +8,48 @@ const { chromium } = require("playwright"),
     p.setDefaultTimeout(5000);
     p.on("pageerror", console.error);
     await p.goto("http://127.0.0.1:8517");
-    await p.locator("input").waitFor({ state: "attached" });
+    await p.locator("input[type=file]").waitFor({ state: "attached" });
+    await p.evaluate(() => document.fonts.ready);
+    const crt = p.getByRole("button", { name: "CRT effects" });
+    await crt.click();
+    assert.equal(await crt.getAttribute("aria-pressed"), "false");
+    assert.equal(await p.locator(".crt").count(), 0);
+    await crt.click();
+    await p.emulateMedia({ reducedMotion: "reduce" });
+    assert.equal(
+      await p
+        .locator(".cursor")
+        .evaluate((el) => getComputedStyle(el).animationName),
+      "none",
+    );
+    const command = async (value) => {
+      const prompt = p.getByLabel("Terminal command");
+      await prompt.fill(value);
+      await prompt.press("Enter");
+    };
+    await command("help");
+    await p
+      .locator(".response")
+      .getByText(/open.*demo/)
+      .waitFor();
+    await command("unknown");
+    await p.getByText(/Unknown command/).waitFor();
+    const [chooser] = await Promise.all([
+      p.waitForEvent("filechooser"),
+      command("open"),
+    ]);
+    await chooser.setFiles([]);
+    await command("DEMO");
+    await command("resources");
+    await p.locator("#caps").waitFor();
+    await command("overview");
+    await p.locator(".banner").waitFor();
+    await p.getByText("Close file").click();
     const requests = [];
     p.on("request", (r) => requests.push(r.url()));
     for (const name of ["invalid", "sample"]) {
       const buffer = fs.readFileSync("core/tests/" + name + ".b64");
-      await p.setInputFiles("input", {
+      await p.setInputFiles("input[type=file]", {
         name: "Vault1.sav",
         mimeType: "application/octet-stream",
         buffer,
@@ -27,8 +63,8 @@ const { chromium } = require("playwright"),
       const dl = await event;
       assert.equal(dl.suggestedFilename(), "Vault1-copy.sav");
       assert.deepEqual(fs.readFileSync(await dl.path()), buffer);
-      await p.locator("button").click();
-      await p.locator("input").waitFor({ state: "attached" });
+      await p.getByText("Close file").click();
+      await p.locator("input[type=file]").waitFor({ state: "attached" });
       assert.deepEqual(requests, []);
       console.log("Passed");
     }
@@ -49,7 +85,7 @@ const { chromium } = require("playwright"),
     await p.getByText("Close file").click();
     console.log("Demo passed");
 
-    await p.setInputFiles("input", {
+    await p.setInputFiles("input[type=file]", {
       name: "Vault2.sav",
       mimeType: "application/octet-stream",
       buffer: fs.readFileSync("core/tests/caps.b64"),
@@ -86,7 +122,7 @@ const { chromium } = require("playwright"),
     await p.getByText("Close file").click();
     assert.deepEqual(requests, []);
     console.log("Caps workflow passed");
-    await p.setInputFiles("input", {
+    await p.setInputFiles("input[type=file]", {
       name: "Vault3.sav",
       mimeType: "application/octet-stream",
       buffer: fs.readFileSync("core/tests/resources.b64"),

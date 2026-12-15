@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 480 380" fill="none" stroke="#77ff80">
+<defs>
+ <pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M22 0H0V22" stroke-opacity=".14"/></pattern>
+ <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 6L6 0" stroke-opacity=".55" stroke-width="2"/></pattern>
+ <g id="lug" stroke-width="2">
+  <path d="M-26-130l5-25h42l5 25" fill="url(#hatch)"/>
+  <path d="M-36-129l10-2m52 0 10 2M-17-124h34"/>
+  <circle cy="-115" r="5"/><path d="M-2-115h4"/>
+ </g>
+ <g id="quarter"><use xlink:href="#lug"/><use xlink:href="#lug" transform="rotate(30)"/><use xlink:href="#lug" transform="rotate(60)"/></g>
+ <g id="rib" stroke-width="2">
+  <path d="M-18-97L-8-56H8l10-41Q0-101-18-97Z" fill="#103f1b"/>
+  <path d="M-10-93L-4-62H4L10-93Z" fill="url(#hatch)"/>
+  <path d="M25-91A95 95 0 0 1 61-73L31-50 18-56Z" fill="url(#hatch)" stroke="none"/>
+  <circle cx="34" cy="-77" r="3" fill="#77ff80"/>
+ </g>
+ <g id="triad"><use xlink:href="#rib"/><use xlink:href="#rib" transform="rotate(60)"/><use xlink:href="#rib" transform="rotate(120)"/></g>
+ <path id="cross" d="M-7 0H7M0-7V7"/>
+</defs>
+<path fill="url(#grid)" stroke="none" d="M20 14H460V366H20z"/>
+<g opacity=".65">
+ <path d="M20 38V14h24m392 0h24v24m0 304v24h-24m-392 0H20v-24" stroke-width="2"/>
+ <path d="M20 190h440M240 14v352" stroke-dasharray="8 5"/>
+ <use xlink:href="#cross" x="42" y="58"/><use xlink:href="#cross" x="435" y="315"/>
+ <circle cx="240" cy="190" r="166" stroke-dasharray="2 6" stroke-width="4"/>
+</g>
+<g transform="translate(240 190)">
+ <g transform="rotate(15)">
+  <use xlink:href="#quarter"/><use xlink:href="#quarter" transform="rotate(90)"/><use xlink:href="#quarter" transform="rotate(180)"/><use xlink:href="#quarter" transform="rotate(270)"/>
+ </g>
+ <circle r="133" stroke-width="3"/><circle r="127"/>
+ <circle r="108" stroke-width="2"/><circle r="102" stroke-width="5" stroke-dasharray="4 3"/>
+ <use xlink:href="#triad"/><use xlink:href="#triad" transform="rotate(180)"/>
+ <circle r="55" stroke-width="3"/><circle r="48" stroke-width="2"/>
+ <circle r="40" fill="#092612" stroke-dasharray="1 3"/>
+ <g stroke-width="5"><path d="M-24-14h17v28h-17zM3-14h20L9 16"/></g>
+</g>
+<g stroke-width="1.5">
+<path d="M312 94l52-52h86M131 260l-60 60H30"/>
+<circle cx="312" cy="94" r="4" fill="#77ff80"/><circle cx="131" cy="260" r="4" fill="#77ff80"/>
+</g>
+<g font-family="monospace" font-size="12" stroke="none" fill="#77ff80">
+<text x="374" y="35">FIG. 07</text><text x="30" y="337">VLT-DOOR</text>
+</g>
+</svg>

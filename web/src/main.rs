@@ -1,5 +1,6 @@
 mod inventory;
 mod roster;
+mod terminal;
 use js_sys::{Array, Uint8Array};
 use leptos::prelude::*;
 use std::sync::Arc;
@@ -129,6 +130,17 @@ fn Workspace(save: Arc<Save>, filename: String, demo: bool) -> impl IntoView {
     let navigation=availability.into_iter().filter(|(_,visible)|*visible).map(|(name,_)|view!{
         <button aria-pressed=move||tab.get()==name on:click=move |_|tab.set(name)>{name}</button>
     }).collect_view();
+    let prompt = terminal::prompt(
+        availability
+            .into_iter()
+            .filter_map(|(name, ok)| ok.then_some(name))
+            .collect(),
+        move |cmd| {
+            if let Some((name, _)) = availability.iter().find(|(name, _)| *name == cmd) {
+                tab.set(*name)
+            }
+        },
+    );
     let inventory_review = stock.pending(invalidate);
     let residents_review = move || {
         people
@@ -245,6 +257,7 @@ fn Workspace(save: Arc<Save>, filename: String, demo: bool) -> impl IntoView {
         })
         .collect_view();
     view!{
+        {prompt}
         <nav aria-label="Vault sections">{navigation}</nav>
         <div class="workspace">
         <section class="editor">
@@ -300,7 +313,7 @@ fn App() -> impl IntoView {
         set_download.set(None);
         set_status.set(String::new());
     };
-    let demo = move |_| match open_bytes(
+    let demo = move || match open_bytes(
         include_bytes!("../../core/tests/demo.b64"),
         "Demo vault".into(),
         true,
@@ -308,6 +321,8 @@ fn App() -> impl IntoView {
         Ok(item) => set_download.set(Some(item)),
         Err(msg) => set_status.set(msg.into()),
     };
+    let file_input = NodeRef::<leptos::html::Input>::new();
+    let crt = RwSignal::new(true);
     let select = move |ev: web_sys::Event| {
         let input = ev.target().unwrap().unchecked_into::<HtmlInputElement>();
         let Some(file) = input.files().and_then(|files| files.get(0)) else {
@@ -329,7 +344,13 @@ fn App() -> impl IntoView {
         });
     };
     view! {
-        <header><div class="bar"><strong><i aria-hidden="true"></i>"Vault Editor"</strong><small>"Local only"</small></div></header>
+        <div class="terminal" class:crt=move||crt.get()>
+        <header><div class="bar">
+            <strong><i aria-hidden="true">">_"</i>"Vault Editor"</strong>
+            <small>"Local only"</small>
+            <button class="crt-toggle" aria-label="CRT effects" aria-pressed=move||crt.get().to_string()
+                on:click=move |_|crt.update(|v| *v = !*v)>{move||if crt.get(){"[ CRT ON ]"}else{"[ CRT OFF ]"}}</button>
+        </div></header>
         <main>
         {move ||match download.get(){
             Some(item)=>view!{
@@ -342,23 +363,34 @@ fn App() -> impl IntoView {
             }.into_any(),
             None=>view!{
                 <section class="landing">
+                    <div class="titlebar"><span>"VAULT ACCESS TERMINAL"</span><span aria-hidden="true">"SYS. 07"</span></div>
                     <div class="intro">
-                        <small>"FALLOUT SHELTER"</small>
-                        <h1>"Edit your vault."</h1>
-                        <p>"Manage resources, dwellers and inventory. Review your edits and download a separate save."</p>
+                        <small>"Fallout Shelter // Save utility"</small>
+                        <h1>"Vault Editor"<span class="cursor" aria-hidden="true"></span></h1>
+                        <p>"Edit resources, dwellers and inventory. Verify your changes and save a separate copy."</p>
                         <div class="actions">
-                            <label class="picker primary">"Open save file"<input type="file" accept=".sav" disabled=busy on:change=select/></label>
-                            <button on:click=demo disabled=busy>"Try demo →"</button>
+                            <label class="picker primary">"Open save file"<input node_ref=file_input type="file" accept=".sav" disabled=busy on:change=select/></label>
+                            <button on:click=move |_|demo() disabled=busy>"Try demo"</button>
                         </div>
                         <div class="hint">".sav files · Up to 8 MiB"</div>
                         <div role="status">{status}</div>
                     </div>
-                    <img alt="" src="desert.svg"/>
+                    <img alt="" src="vault.svg"/>
+                    <div class="console">
+                        {terminal::prompt(vec!["open","demo"],move|cmd|{
+                            if busy.get_untracked(){return}
+                            match cmd{
+                                "demo"=>demo(),
+                                "open"=>if let Some(input)=file_input.get(){input.click()},
+                                _=>{}
+                            }
+                        })}
+                    </div>
                 </section>
             }.into_any()
         }}
         <footer><span>"Your save stays on this device."</span><span>"Experimental · Keep a backup before playing."</span></footer>
-        </main>
+        </main></div>
     }
 }
 fn main() {

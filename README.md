@@ -6,6 +6,12 @@ Choose **Try demo** to explore the editor with fictional data. The demo supports
 
 ![Vault overview with current balances and the review panel](docs/overview.png)
 
+## Terminal controls
+
+The [start screen](docs/terminal.png) accepts `open` and `demo` at the `VLT:/>` prompt. With a save loaded, type `overview`, `resources`, `dwellers` or `inventory` to navigate. Enter `help` for the commands available on the current screen. Commands only trigger local interface actions.
+
+Choose **CRT ON** in the header to turn off the scanlines, glow and blinking cursor. The cursor also respects reduced-motion preferences. The [VT323 typeface](web/fonts/OFL.txt) is bundled locally under the SIL Open Font License.
+
 ## Workflow
 
 1. Open a copy of an encrypted save up to 8 MiB. **Overview** shows available resource balances, roster size and stored item count.
