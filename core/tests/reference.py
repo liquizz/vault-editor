@@ -30,3 +30,29 @@ for name, amounts in [
     encrypted = check_output(['openssl', 'enc', '-aes-256-cbc', '-K', key.hex(),
                               '-iv', iv.hex()], input=data.encode())
     Path(__file__).with_name(name + '.b64').write_bytes(b64encode(encrypted))
+
+# Same display name, different IDs and health restrictions.
+import json
+people = [{
+    "serializeId": i, "name": "Alex", "lastName": "Reed",
+    "experience": {"currentLevel": 4, "experienceValue": 12000},
+    "health": {"healthValue": 88, "maxHealth": 120, "radiationValue": rad,
+               "permaDeath": False, "lastLevelUpdated": 4},
+    "happiness": {"happinessValue": 70},
+    "stats": {"stats": [{"value": j, "mod": 2, "exp": 123} for j in range(8)]}
+} for i, rad in [(9, 0), (3, 5)]]
+vault = {"vault": {"storage": {"resources": {"Nuka": 200}}},
+         "dwellers": {"dwellers": people}}
+for name in ['roster', 'roster-edited']:
+    data = json.dumps(vault, ensure_ascii=False).encode()
+    encrypted = check_output(['openssl', 'enc', '-aes-256-cbc', '-K', key.hex(),
+                              '-iv', iv.hex()], input=data)
+    Path(__file__).with_name(name + '.b64').write_bytes(b64encode(encrypted))
+    vault["vault"]["storage"]["resources"]["Nuka"] = 42
+    people[0]["name"] = 'Mări "Ana"'
+    people[0]["experience"]["currentLevel"] = 5
+    people[0]["health"]["healthValue"] = 100
+    people[0]["happiness"]["happinessValue"] = 99.5
+    people[0]["stats"]["stats"][1]["value"] = 10
+    people[1]["lastName"] = "Long"
+    people[1]["stats"]["stats"][7]["value"] = 9

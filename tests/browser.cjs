@@ -113,6 +113,55 @@ const { chromium } = require("playwright"),
     assert(await verify.isDisabled());
     assert.deepEqual(requests, []);
     console.log("Resource dashboard passed");
+    await p.getByText("Close file").click();
+    await p.setInputFiles("input[type=file]", {
+      name: "Vault4.sav",
+      mimeType: "application/octet-stream",
+      buffer: fs.readFileSync("core/tests/roster.b64"),
+    });
+    const search = p.getByLabel("Search dwellers");
+    await search.fill("alex");
+    assert.equal(await p.locator(".matches button").count(), 2);
+    await search.fill("#9");
+    await p.locator(".matches button").click();
+    await caps.fill("42");
+    for (const [field, value] of Object.entries({
+      "First-name": 'Mări "Ana"',
+      Level: "5",
+      Happiness: "99.5",
+      Strength: "10",
+      Health: "121",
+    })) {
+      await p.locator("#person-9-" + field).fill(value);
+    }
+    assert(await verify.isDisabled());
+    await p.locator("#person-9-Health").fill("100");
+    await search.fill("#3");
+    await p.locator(".matches button").click();
+    assert.equal(await p.locator("#person-3-Health").count(), 0);
+    await p.locator("#person-3-Last-name").fill("Long");
+    await p.locator("#person-3-Luck").fill("9");
+    await p.getByText("8 changes").waitFor();
+    assert(
+      await p.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await verify.click();
+    const rosterDownload = p.waitForEvent("download");
+    await edited.click();
+    const rosterFile = await rosterDownload;
+    assert.deepEqual(
+      fs.readFileSync(await rosterFile.path()),
+      fs.readFileSync("core/tests/roster-edited.b64"),
+    );
+    await p.getByText("Reset this dweller").click();
+    assert.equal(await edited.count(), 0);
+    await p.getByText("6 changes").waitFor();
+    await p.getByText("Reset all").click();
+    assert(await verify.isDisabled());
+    assert.deepEqual(requests, []);
+    console.log("Dweller workflow passed");
   } finally {
     await browser.close();
   }

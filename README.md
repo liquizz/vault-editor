@@ -2,7 +2,7 @@
 
 A browser-based Fallout Shelter save utility written in Rust and Leptos. All processing happens in WebAssembly on the device.
 
-**Experimental resource dashboard.** Open a copy of an encrypted save up to 8 MiB. Edit any combination of supported values, review each change and choose **Verify changes** followed by **Download edited copy**. Reset all restores every original value. Changing any input invalidates the previously verified download.
+**Experimental vault editor.** Open a copy of an encrypted save up to 8 MiB. Edit any combination of supported values, review each change and choose **Verify changes** followed by **Download edited copy**. Reset all restores every original value. Changing any input invalidates the previously verified download.
 
 | Group | Resources | Accepted values |
 | --- | --- | --- |
@@ -12,7 +12,18 @@ A browser-based Fallout Shelter save utility written in Rust and Leptos. All pro
 
 The editor accepts 0 through 999,999. Actual game storage capacity may be lower. Missing or unsupported fields remain unavailable. Ambiguous resource paths disable editing. An unchanged copy is always available for valid saves.
 
-Only selected number tokens in `vault.storage.resources` are replaced. The editor preserves the original decimal precision where possible, historical balances, bonuses and unknown fields. Each download is decrypted and compared with the intended plaintext before being offered. Base64 whitespace may change.
+Resource edits replace only selected number tokens in `vault.storage.resources`. The editor preserves the original decimal precision where possible, historical balances, bonuses and unknown fields. Each download is decrypted and compared with the intended plaintext before being offered. Base64 whitespace may change.
+
+## Dwellers
+
+Search by original name or ID, then select a dweller. Drafts stay attached to the original ID while switching people. Review all pending changes below the form. Reset one dweller or use **Reset all** to clear both roster and resource changes. Verify and download once for the combined edit.
+
+- First and last names accept up to 32 characters each.
+- Base SPECIAL scores accept 1–10. Equipment modifiers and training XP are preserved.
+- Level accepts 1–50. This edits the stored level only. XP, level-up state and maximum health may no longer correspond to that level.
+- Happiness accepts 0–100. Current health accepts 1 through the saved maximum for living, non-irradiated dwellers with supported health data.
+
+Missing or ambiguous roster data can disable editing. A duplicate dweller ID disables the roster. Resource downloads remain available independently.
 
 Keep an independent backup. Export has been tested with a [public sample](https://github.com/dneverson/fallout-shelter-save-editor/tree/HEAD/public/baseline), but loading the result in-game is still unverified. Files stay in memory until closed or refreshed.
 

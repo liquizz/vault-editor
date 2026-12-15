@@ -1,11 +1,13 @@
 //! Compatibility with the legacy PlayerData format. Never serialize the
 //! parsed summary back to disk. The original JSON bytes are authoritative.
+mod dwellers;
 mod resources;
 use aes::{
     Aes256,
     cipher::{BlockDecryptMut, BlockEncryptMut, KeyIvInit, block_padding::Pkcs7},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
+pub use dwellers::{Attribute, Dweller, DwellerChanges, Roster, SPECIAL};
 pub use resources::{Changes, Resource};
 pub const MAX_CAPS: u32 = 999_999;
 use pbkdf2::pbkdf2_hmac;
@@ -18,6 +20,7 @@ const IV: &[u8; 16] = b"tu89geji340t89u2";
 pub enum Error {
     Size,
     InvalidCaps,
+    InvalidDweller,
     InvalidResource(Resource),
     Encoding,
     Cipher,
@@ -56,6 +59,7 @@ pub struct Save {
     plain: Vec<u8>,
     sections: usize,
     fields: resources::Fields,
+    roster: Roster,
 }
 
 impl Save {
@@ -80,7 +84,9 @@ impl Save {
         } else {
             resources::Fields::new()
         };
+        let roster = dwellers::locate(&plain).unwrap_or_default();
         Ok(Self {
+            roster,
             plain,
             sections,
             fields,
@@ -107,7 +113,29 @@ impl Save {
     }
 
     pub fn export_resources(&self, changes: &Changes) -> Result<CopyResult, Error> {
+        self.export_all(changes, &DwellerChanges::new())
+    }
+
+    pub fn roster(&self) -> &Roster {
+        &self.roster
+    }
+
+    pub fn export_all(
+        &self,
+        changes: &Changes,
+        people: &DwellerChanges,
+    ) -> Result<CopyResult, Error> {
         let mut edits = Vec::new();
+        for (&(id, label), input) in people {
+            let field = self
+                .roster
+                .get(&id)
+                .and_then(|d| d.field(label))
+                .ok_or(Error::InvalidDweller)?;
+            if field.normalize(input).as_ref() != Some(&field.value) {
+                edits.push(field.edit(input).ok_or(Error::InvalidDweller)?);
+            }
+        }
         for (&kind, input) in changes {
             let field = self.fields.get(&kind).ok_or(Error::InvalidResource(kind))?;
             let mut value = kind.normalize(input).ok_or(Error::InvalidResource(kind))?;
@@ -136,6 +164,23 @@ impl Save {
             cursor = range.end;
         }
         plain.extend_from_slice(&self.plain[cursor..]);
+        if !people.is_empty() {
+            let roster = dwellers::locate(&plain).ok_or(Error::Verification)?;
+            for (&(id, label), input) in people {
+                let actual = roster
+                    .get(&id)
+                    .and_then(|d| d.field(label))
+                    .ok_or(Error::Verification)?;
+                if self.roster[&id]
+                    .field(label)
+                    .and_then(|f| f.normalize(input))
+                    .as_ref()
+                    != Some(&actual.value)
+                {
+                    return Err(Error::Verification);
+                }
+            }
+        }
         if !changes.is_empty() {
             let actual = resources::locate(&plain);
             for (&kind, input) in changes {

@@ -1,3 +1,4 @@
+mod roster;
 use js_sys::{Array, Uint8Array};
 use leptos::prelude::*;
 use std::sync::Arc;
@@ -85,7 +86,7 @@ fn ResourceEditor(save: Arc<Save>, filename: String) -> impl IntoView {
         .flat_map(|(_, items)| items.iter())
         .filter_map(|&(kind, _, _)| save.value(kind).map(|v| (kind, v.to_owned())))
         .collect();
-    if initial.is_empty() {
+    if initial.is_empty() && save.roster().is_empty() {
         return view!{<p>"No supported resources found. You can still download an unchanged copy."</p>}.into_any();
     }
     let original = StoredValue::new(initial.clone());
@@ -103,6 +104,12 @@ fn ResourceEditor(save: Arc<Save>, filename: String) -> impl IntoView {
         link.set(None);
         error.set(false);
     };
+    let people = roster::People {
+        roster: StoredValue::new(save.roster().clone()),
+        drafts: RwSignal::new(Default::default()),
+    };
+    let has_resources = !original.with_value(|v| v.is_empty());
+    let residents = (!save.roster().is_empty()).then(|| roster::panel(people, invalidate));
     let changes = Memo::new(move |_| {
         let mut edits = Changes::new();
         for (kind, input) in drafts.get() {
@@ -113,10 +120,19 @@ fn ResourceEditor(save: Arc<Save>, filename: String) -> impl IntoView {
         }
         Some(edits)
     });
+    let count = move || {
+        if !people.valid() {
+            return None;
+        }
+        changes.with(|e| {
+            e.as_ref()
+                .map(|c| c.len() + people.drafts.with(|d| d.len()))
+        })
+    };
     let prepare_edit = move |_| {
-        if let Some(edits) = changes.get().filter(|v| !v.is_empty()) {
+        if let Some(edits) = changes.get().filter(|_| count().is_some_and(|n| n > 0)) {
             match save
-                .export_resources(&edits)
+                .export_all(&edits, &people.drafts.get())
                 .ok()
                 .and_then(|copy| blob_url(&copy.file).ok())
             {
@@ -164,19 +180,20 @@ fn ResourceEditor(save: Arc<Save>, filename: String) -> impl IntoView {
         .collect_view();
     view!{
         <div class="editor">
-            {panels}
-            <p class="note">"The editor accepts up to 999,999. Your vault’s storage limits may be lower."</p>
+            <div hidden=!has_resources>{panels}
+            <p class="note">"The editor accepts up to 999,999. Your vault’s storage limits may be lower."</p></div>
+            {residents}
             <div class="review">
-                <strong role="status">{move ||match changes.get(){
+                <strong role="status">{move ||match count(){
                     None=>"Check highlighted values".to_owned(),
-                    Some(v) if v.is_empty()=>"No changes".to_owned(),
-                    Some(v) if v.len()==1=>"1 change".to_owned(),
-                    Some(v)=>format!("{} changes",v.len()),
+                    Some(0)=>"No changes".to_owned(),
+                    Some(1)=>"1 change".to_owned(),
+                    Some(v)=>format!("{v} changes"),
                 }}</strong>
-                <button on:click=move |_|{invalidate();drafts.set(original.get_value());}>"Reset all"</button>
+                <button on:click=move |_|{invalidate();people.drafts.set(Default::default());drafts.set(original.get_value());}>"Reset all"</button>
             </div>
             <button class="primary" on:click=prepare_edit
-                disabled=move ||changes.with(|v|v.as_ref().is_none_or(Changes::is_empty)) ||link.get().is_some()>
+                disabled=move ||count().is_none_or(|n|n==0) ||link.get().is_some()>
                 "Verify changes"
             </button>
             {move ||link.get().map(|url|view!{<a href=url download=filename.clone()>"Download edited copy ↓"</a>})}
@@ -223,8 +240,8 @@ fn App() -> impl IntoView {
     <section class:loaded=move ||download.with(Option::is_some)>
     <div class="door" aria-hidden="true"><div></div></div>
     <small>"FALLOUT SHELTER  /  SAVE UTILITY"</small>
-    <h1>{move ||if download.with(Option::is_some){"Vault resources"}else{"Edit your vault"}}</h1>
-    <p>"Adjust resources and download a separate save. Your file stays on this device."</p>
+    <h1>{move ||if download.with(Option::is_some){"Vault editor"}else{"Edit your vault"}}</h1>
+    <p>"Edit dwellers and resources and download a separate save. Your file stays on this device."</p>
     <div role="status">{status}</div>
     {move || match download.get(){
     Some(item)=>view!{<div class="summary">{item.summary}</div><ResourceEditor save=item.save filename=item.edited_name/><a class="original" href=item.url download=item.name>"Download unchanged copy ↓"</a><button on:click=move |_|clear()>"Close file"</button>}.into_any(),

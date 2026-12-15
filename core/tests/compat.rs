@@ -86,3 +86,41 @@ fn edits_are_atomic_and_byte_exact() {
         include_bytes!("resources.b64")
     );
 }
+
+#[test]
+fn roster_targets_ids_and_preserves_equipment_and_xp() {
+    let save = Save::open(include_bytes!("roster.b64")).unwrap();
+    let changes = DwellerChanges::from([
+        ((9, "First name"), "Mări \"Ana\"".into()),
+        ((9, "Level"), "5".into()),
+        ((9, "Health"), "100".into()),
+        ((9, "Happiness"), "99.5".into()),
+        ((9, "Strength"), "10".into()),
+        ((3, "Last name"), "Long".into()),
+        ((3, "Luck"), "9".into()),
+    ]);
+    let resources = Changes::from([(Resource::Caps, "42".into())]);
+    assert_eq!(
+        save.export_all(&resources, &changes).unwrap().file,
+        include_bytes!("roster-edited.b64")
+    );
+    for (id, key, value) in [
+        (9, "Level", "51"),
+        (9, "Luck", "0"),
+        (9, "Health", "121"),
+        (3, "Health", "100"),
+        (9, "Happiness", "101"),
+        (9, "First name", ""),
+        (100, "Level", "1"),
+        (9, "unknown", "1"),
+    ] {
+        assert_eq!(
+            save.export_all(
+                &resources,
+                &DwellerChanges::from([((id, key), value.into())])
+            )
+            .unwrap_err(),
+            Error::InvalidDweller
+        );
+    }
+}

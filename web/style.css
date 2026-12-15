@@ -278,3 +278,47 @@ legend {
     font-size: 16px;
   }
 }
+.roster {
+  margin: 24px 0 16px;
+}
+.matches {
+  max-height: 160px;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 5px;
+  margin: 6px 0 16px;
+}
+.matches button,
+.change {
+  text-align: left;
+  font-size: 14px;
+  padding: 10px;
+  margin: 0;
+  background: #1a3b32;
+  overflow-wrap: anywhere;
+}
+.matches button[aria-pressed="true"] {
+  color: #10251f;
+  background: #abefb9;
+}
+.matches p {
+  padding: 10px;
+}
+.roster h2 {
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+.roster .hint {
+  color: #afc7bc;
+}
+.roster input[aria-invalid="true"] + .hint {
+  color: #ff9e85;
+}
+.pending .change {
+  color: #ffda90;
+  margin: 4px 0;
+}
+.roster .grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(138px, 100%), 1fr));
+}
