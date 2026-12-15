@@ -1,6 +1,6 @@
 # Milestone 5 · Interactive vault layout
 
-**Goal** — Open a save, explore a floor-by-floor map, rearrange existing rooms, upgrade supported rooms and export one verified copy alongside other edits. Keep the entire workflow in the browser.
+**Goal** — Inspect a vault, diagnose problems and try out layouts before committing changes. Move rooms, manage upgrades and assign dwellers in a single draft, then export a verified copy. Keep the entire workflow in the browser.
 
 ## Proposed experience
 
@@ -33,16 +33,25 @@ Select a room, choose **Move**, then select a highlighted destination. Show a gh
 
 **Done when** the map matches the reference floor by floor, selection identifies the right room and opening Layout leaves an unchanged export byte-equivalent after decryption.
 
-### 5.2 · Move and swap
+### 5.2 · Search, heatmaps and diagnostics
+
+- [ ] Search by room type and filter by floor, level and occupancy. Add a minimap for large vaults. Keep matching rooms accessible in the list view.
+- [ ] Add switchable overlays with a legend, patterns and text equivalents. Start with recorded power, occupancy and upgrade level. Add connectivity once the geometry is confirmed. Show staffing capacity, production and SPECIAL suitability only where the underlying rules are verified.
+- [ ] Build a vault health report from the same data. Each finding explains the evidence, identifies the affected room and opens its inspector. Distinguish an unknown value from zero or a healthy result. Label saved readings separately from projections.
+- [ ] Recompute findings against the current draft as later phases introduce edits. Support `scan vault`, `find diner` and `overlay staffing` in terminal help and completion.
+
+**Done when** a user can find an unpowered room from the report, locate it on the map and return to the filtered list. Verify missing readings, ambiguous references, multiple matches and no matches. All inspection actions leave the draft unchanged.
+
+### 5.3 · Move, swap and undo
 
 - [ ] Start with idle, empty rooms of verified types. Lock the entrance, elevators, special records, active tasks, unresolved references and occupied rooms. Preserve room IDs, array order, levels and merge sizes.
 - [ ] In Rust, validate the entire proposed layout for bounds, overlap, obstacles, supported alignment, entrance reachability and elevator connections. Reject moves that could trigger an unverified automatic merge. Recheck the source gap as well as the destination.
 - [ ] Deliver single moves to open space first. Then allow equal-footprint swaps as one atomic action so crowded vaults can be reorganized. A failed operation leaves the draft unchanged.
-- [ ] Show source and destination in Review changes. Undo swaps together. Revalidate dependent moves on undo and explain conflicts. Reset all restores the imported layout.
+- [ ] Show source and destination in Review changes. Record each move or swap as one action. Support Undo and Redo from the toolbar and terminal. Revalidate dependent edits on replay, explain conflicts and clear redo after a new edit. Reset all restores the imported layout.
 
-**Done when** legal moves and swaps survive export, reimport and a disposable game reload. Test a blocked destination, a disconnected floor, a conflicting undo and a canceled move.
+**Done when** legal moves and swaps survive export, reimport and a disposable game reload. Test a blocked destination, a disconnected floor, a conflicting undo, redo after a swap, branching after undo and a canceled move.
 
-### 5.3 · Manage upgrades
+### 5.4 · Manage upgrades
 
 - [ ] Capture paired saves immediately before and after a single in-game upgrade. Repeat by room type, merge size and level. Separate unrelated timer changes from required updates to production, capacity, tasks, statistics and resources.
 - [ ] Implement a versioned table of verified transitions with prerequisites, level limits and exact field changes. Start with one demonstrated transition. Block unknown combinations, active rooms and upgrades that would cause unsupported merges.
@@ -51,12 +60,34 @@ Select a room, choose **Move**, then select a highlighted destination. Show a gh
 
 **Done when** the game loads the edited copy, shows the intended level and balance, runs the affected room correctly and retains changes after saving and reopening.
 
+### 5.5 · Assign dwellers and explain recommendations
+
+- [ ] Show the room roster, available slots and eligible candidates. Rank by the verified relevant SPECIAL attribute and explain the score. Label base stats explicitly when equipment effects are unknown. Refresh suggestions after roster edits.
+- [ ] Compare paired saves for a single transfer. Check room lists, dweller references, task state and any dependent fields. Block transfers when capacity, availability, references or side effects are uncertain.
+- [ ] Offer drag and drop and a keyboard-accessible picker. Preview both rosters before confirmation. Update both rooms and the dweller as one reversible action. Suggestions always require a user choice.
+- [ ] Test full rooms, unavailable dwellers, duplicate IDs, stale suggestions and undo after a transfer. Refresh staffing and suitability overlays after each change.
+
+**Done when** a recommended transfer survives export, game reload and another save with the dweller in exactly one intended room. Unrelated assignments and stats remain intact.
+
+### 5.6 · Plan, compare and apply blueprints
+
+- [ ] Start a sandbox from the current draft. Toggle between the starting layout and proposal at the same zoom and position. Summarize moves, upgrades, transfers and total cost. Flag unknown costs and show the remaining balance.
+- [ ] Save, reopen, rename and delete named plans locally on explicit request. Store versioned operations and a source fingerprint in IndexedDB. Keep plans separate from encrypted save history. Explain browser storage limits and allow in-memory planning if storage fails.
+- [ ] Check the source save and draft before applying. If either changed, show conflicts and require a fresh comparison. Validate all operations together. On confirmation, add the plan to Review changes as one undoable action. Never partially apply a failing plan.
+- [ ] Support `blueprint save Alpha` with confirmation before overwriting. Protect unsaved plans on exit. Canceling a plan leaves existing edits and their verification intact.
+
+**Done when** a user can compare two named alternatives, reopen one after reload against the same starting state, apply it and undo back to the exact prior draft. Test mismatched saves, changed drafts, storage denial and insufficient funds.
+
+### Optional refinements
+
+Add a local PNG export with dweller names hidden by default. Consider multi-room selection for bulk edits once grouped validation and undo are reliable. Neither feature blocks the six phases.
+
 ## Evidence and export rules
 
 A locally inspected [public sample](https://github.com/dneverson/fallout-shelter-save-editor/blob/main/public/baseline/Vault2.sav) contains 12 entries in `vault.rooms`. Fields include `row`, `col`, `type`, `mergeLevel`, `level`, `deserializeID` and `dwellers`. Some `savedRoom` values on dwellers match room IDs. It also contains `FakeWasteland`, `vault.rocks`, an empty `vault.ultracite` and task references. These observations guide investigation. One sample cannot establish universal widths, playable bounds, ID semantics or upgrade rules.
 
-Use the same Rust validation for preview and export. Bind actions to the imported save and checked room identities. Replay the draft from the original, resolve overlapping edits into one final value per field and patch only approved byte ranges. Reject stale or ambiguous targets. Decrypt the exported copy and compare against expected edits, including unchanged assignments and unknown fields. Invalidate previous verification on every mutation. Reuse history, demo restrictions and the existing unsaved-changes dialog.
+Use the same Rust validation for preview and export. Bind actions to the imported save and checked room identities. Replay the draft from the original, resolve overlapping edits into one final value per field and patch only approved byte ranges. Reject stale or ambiguous targets. Decrypt the exported copy and compare against expected edits, including all untouched assignments and unknown fields. Invalidate previous verification on every mutation. Reuse history, demo restrictions and the existing unsaved-changes dialog.
 
 Run Rust tests and Chromium, Firefox and WebKit workflows with synthetic fixtures only. Include a combined room, resource, inventory and dweller edit, network monitoring and history reopen. Record platform, game version, operation, reload result and persistence after a second save. Keep unverified operations in demo or preview until tested on backed-up disposable copies. Never commit personal saves.
 
-Defer construction, demolition, merging, splitting, elevator relocation, occupied-room moves, downgrades and automatic optimization until their individual rules are verified.
+Milestone 6 will explore construction, demolition, merging, splitting and automated optimization in blueprint mode first. Elevator relocation, moving occupied rooms and downgrades remain outside the initial scope.
