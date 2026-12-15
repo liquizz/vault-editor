@@ -88,6 +88,11 @@ for i, (first, last) in enumerate([("Ada", "Park"), ("Miles", "Chen"), ("Pia", "
     person.update(name=first, lastName=last, serializeId=i + 1)
     person["experience"]["currentLevel"] = i + 5
     person["happiness"]["happinessValue"] = 95 - 4*i
+    person.update(pregnant=False, babyReady=False, WillGoToWasteland=False, WillBeEvicted=False,
+                  IsEvictedWaitingForFollowers=False, wasTemporarilyAssigned=False, deathTime=-1)
+    for stat, score in enumerate([(4, 6, 3, 5), (9, 3, 6, 8), (7, 5, 9, 4),
+                                  (2, 4, 5, 9), (3, 9, 4, 6), (6, 7, 8, 2)][i]):
+        person["stats"]["stats"][[1, 2, 5, 6][stat]]["value"] = score
     demo_people.append(person)
 demo = {"vault": {"storage": {"resources": dict(Nuka=12540, Food=328, Water=240,
         Energy=410, StimPack=23, RadAway=14, NukaColaQuantum=18)},

@@ -250,7 +250,7 @@ fn Workspace(
     let tools = layout::Tools::new();
     let planner = layout.map(|data| layout::Planner::new(data, drafts, invalidate));
     let map = planner.map(|plan| layout::panel(plan, people, tab, tools));
-    let review = planner.map(|plan| plan.review());
+    let review = planner.map(|plan| plan.review(people));
     let population = save.roster().len();
 
     let availability = [

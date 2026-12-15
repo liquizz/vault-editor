@@ -74,10 +74,14 @@ The simulation uses the same eligibility checks as moves and rejects adjacent sa
 
 ### 5.5 · Assign dwellers and explain recommendations
 
-- [ ] Show the room roster, available slots and eligible candidates. Rank by the verified relevant SPECIAL attribute and explain the score. Label base stats explicitly when equipment effects are unknown. Refresh suggestions after roster edits.
+- [x] Show the room roster, available slots and eligible candidates. Rank by the verified relevant SPECIAL attribute and explain the score. Label base stats explicitly when equipment effects are unknown. Refresh suggestions after roster edits.
 - [ ] Compare paired saves for a single transfer. Check room lists, dweller references, task state and any dependent fields. Block transfers when capacity, availability, references or side effects are uncertain.
-- [ ] Offer drag and drop and a keyboard-accessible picker. Preview both rosters before confirmation. Update both rooms and the dweller as one reversible action. Suggestions always require a user choice.
-- [ ] Test full rooms, unavailable dwellers, duplicate IDs, stale suggestions and undo after a transfer. Refresh staffing and suitability overlays after each change.
+- [x] Offer drag and drop and a keyboard-accessible picker. Preview both rosters before confirmation. Update both rooms and the dweller as one reversible action. Suggestions always require a user choice.
+- [x] Test full rooms, unavailable dwellers, duplicate IDs, stale suggestions and undo after a transfer. Refresh staffing and suitability overlays after each change.
+
+**Preview scope.** The [room guide](https://playtested.guide/fallout-shelter/guides/rooms/) informs the base stat mapping. Power uses Strength, Water uses Perception, Diner uses Agility and Medbay and Science lab use Intelligence. The [merged room guide](https://achievementguides.com/guides/fallout-shelter) describes six workers at full size. The planner assumes two per section. An explicit power-off reading blocks incoming transfers. Unknown power remains visible and permits a preview.
+
+A transfer changes two ordered `dwellers` lists and one `savedRoom` reference in memory. The synthetic fixture checks those fields against the entire reopened document. Before enabling downloads, compare a disposable save immediately before and after a single in-game transfer, including task IDs, timers and room states. Verify the edited copy in game and save it again.
 
 **Done when** a recommended transfer survives export, game reload and another save with the dweller in exactly one intended room. Unrelated assignments and stats remain intact.
 

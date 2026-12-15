@@ -33,9 +33,9 @@ Choose **Try demo → Layout** or type `layout` after opening a supported save. 
 
 Search for a room type or combine floor, level and occupancy filters. The map dims excluded rooms and the list shows matches only. Use the minimap under the inspector to jump to a room.
 
-**Power**, **Staffing** and **Level** show recorded values. Staffing counts assigned IDs. It does not estimate capacity or productivity. **Scan vault** checks the whole vault for unpowered rooms, missing readings, repeated assignments and unresolved dweller IDs. Choose a finding to inspect its room, then **Back to results** to restore your filtered view.
+**Power**, **Staffing** and **Level** show recorded values. Staffing counts assigned IDs. **Fit** shows the average relevant base SPECIAL score for supported rooms. **Scan vault** checks the whole vault for unpowered rooms, missing readings, repeated assignments, mismatched room references and unresolved dweller IDs. Choose a finding to inspect its room, then **Back to results** to restore your filtered view.
 
-Try `find diner`, `scan vault`, `overlay power`, `overlay staffing`, `overlay level` and `overlay off` from any workspace tab. The `find` command accepts a partial display name or saved room type and starts a fresh search.
+Try `find diner`, `scan vault`, `overlay power`, `overlay staffing`, `overlay fit`, `overlay level` and `overlay off` from any workspace tab. The `find` command accepts a partial display name or saved room type and starts a fresh search.
 
 ### Preview room moves
 
@@ -56,6 +56,16 @@ In **Try demo → Layout**, select **Storage** on floor 00. Choose **Upgrade**, 
 **Resources** lets you set the caps budget before upgrades. **Overview** shows what remains. **Review changes** lists the charge for each upgrade. If the budget drops below committed costs, increase it or undo an upgrade to resume verification. Layout undo and redo include the cost. **Reset layout** keeps your manual caps entry.
 
 Costs use [community price tables](docs/vault-layout.md#54--manage-upgrades). Level and caps changes are preview-only. Production, power use, timers and capacity effects remain unverified and are excluded from the simulation.
+
+### Preview staff transfers
+
+In **Try demo → Layout**, select the **Science lab** on floor 02. Under **Staff assignments**, choose Pia West with the keyboard, mouse or touch. You can also select **Power** and drag Pia’s name from the inspector onto the lab. Compare the two rosters, then **Confirm transfer** or press Escape. **Undo** restores both rosters in their original order.
+
+![Science lab candidates ranked by base Intelligence](docs/staffing.png)
+
+The picker uses your draft SPECIAL values and excludes equipment bonuses. Change Miles Chen’s Intelligence to 10 in **Dwellers**, then return to the lab to see the ranking change. **Fit** uses the first letter of the relevant stat and the room average. It does not predict production.
+
+Transfers are limited to eligible workers already assigned to supported rooms. Conflicting references, busy rooms and missing status data can prevent suggestions. Capacity is estimated at two workers per section. **Transfers are preview-only** until game saves confirm the effects on tasks and production.
 
 ## Local history
 

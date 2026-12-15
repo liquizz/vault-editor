@@ -13,6 +13,7 @@ pub struct Upgrade {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LayoutAction {
     Place(Placement),
+    Transfer(crate::Transfer),
     Upgrade(Upgrade),
 }
 
@@ -61,7 +62,7 @@ impl LayoutDraft {
             .iter()
             .map(|action| match action {
                 LayoutAction::Upgrade(u) => u.cost,
-                LayoutAction::Place(_) => 0,
+                LayoutAction::Place(_) | LayoutAction::Transfer(_) => 0,
             })
             .sum()
     }

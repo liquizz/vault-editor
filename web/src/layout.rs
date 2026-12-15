@@ -1,4 +1,5 @@
 mod planner;
+mod staff;
 pub use planner::Planner;
 mod tools;
 pub use tools::{COMMANDS, Tools};
@@ -36,28 +37,42 @@ fn symbol(kind: &str) -> &'static str {
     }
 }
 
-fn inspector(room: &Room, people: People, tab: RwSignal<&'static str>) -> impl IntoView + use<> {
+fn inspector(
+    room: &Room,
+    people: People,
+    tab: RwSignal<&'static str>,
+    plan: Planner,
+) -> impl IntoView + use<> {
+    let production = room.job().is_some();
     let residents = room.dwellers.as_ref().map(|ids| {
         ids.iter()
             .map(|&id| {
                 let name = people.roster.with_value(|r| r.get(&id).map(|p| p.name()));
                 match name {
-                    Some(name) => view! {<button on:click=move |_|{
+                    Some(_) => view! {<button draggable=production.to_string()
+                        on:dragstart=move |_|{plan.cancel();plan.dragging.set(Some(id))}
+                        on:dragend=move |_|plan.dragging.set(None)
+                        on:click=move |_|{
                         play(Cue::Select);
                         people.search.set(String::new());
                         people.selected.set(Some(id));
                         tab.set("Dwellers");
-                    }>{name}" →"</button>}
+                    }>{move||staff::name(people,id)}" →"</button>}
                     .into_any(),
                     None => view! {<span>{format!("Unknown #{id}")}</span>}.into_any(),
                 }
             })
             .collect_view()
     });
-    let assigned = room
-        .dwellers
-        .as_ref()
-        .map_or_else(|| "Unavailable".into(), |ids| ids.len().to_string());
+    let assigned = room.dwellers.as_ref().map_or_else(
+        || "Unavailable".into(),
+        |ids| {
+            room.job().map_or_else(
+                || ids.len().to_string(),
+                |(_, max)| format!("{} / {max}", ids.len()),
+            )
+        },
+    );
     view! {
         <small>{format!("ROOM / {:03}",room.id)}</small>
         <h3>{label(&room.kind).to_owned()}</h3>
@@ -130,7 +145,7 @@ impl Selection {
     }
 }
 
-fn tile(room: &Room, index: usize, selection: Selection) -> impl IntoView + use<> {
+fn tile(room: &Room, index: usize, selection: Selection, people: People) -> impl IntoView + use<> {
     let name = label(&room.kind).to_owned();
     let position = format!("Floor {:02} · Col {}", room.row, room.col);
     let title = format!("{name} · {position} · Level {}", room.level);
@@ -143,7 +158,7 @@ fn tile(room: &Room, index: usize, selection: Selection) -> impl IntoView + use<
     let reading = Memo::new(move |_| {
         selection
             .rooms
-            .with_value(|rooms| selection.tools.overlay.get().reading(&rooms[index]))
+            .with_value(|rooms| selection.tools.overlay.get().reading(&rooms[index], people))
     });
     let plan = selection.plan;
     let draggable = plan.draft.with_untracked(|d| d.eligible(index).is_ok());
@@ -155,7 +170,11 @@ fn tile(room: &Room, index: usize, selection: Selection) -> impl IntoView + use<
             aria-label=move||format!("{title} · {}",reading.with(|v|v.1.clone())) aria-pressed=move||(selection.active.get()==Some(index)).to_string()
             draggable=draggable.to_string()
             on:dragstart=move |ev|if draggable{plan.start(index)}else{ev.prevent_default()}
-            on:drop=move|ev|{ev.prevent_default();plan.propose(pos)}
+            class:can-assign=move||plan.dragging.get().is_some_and(|id|plan.draft.with(|d|d.layout().transfer(id,index).is_ok()))
+            on:drop=move|ev|{
+                ev.prevent_default();
+                if let Some(id)=plan.dragging.get_untracked(){plan.offer(id,index)}else{plan.propose(pos)}
+            }
             on:click=move |_|if plan.source.get_untracked().is_some(){plan.propose(pos)}else{selection.choose(index)}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d=symbol(&room.kind)/></svg>
             <b>{name}</b><span>{position}</span><em>{move||reading.with(|v|v.1.clone())}</em>
@@ -274,13 +293,13 @@ fn render(
     order.sort_by_key(|(_, room)| room.position());
     let tiles = order
         .into_iter()
-        .map(|(i, r)| tile(r, i, selection))
+        .map(|(i, r)| tile(r, i, selection, people))
         .collect_view();
     let details = move || {
         selection
             .active
             .get()
-            .map(|i| rooms.with_value(|rooms| inspector(&rooms[i], people, tab)))
+            .map(|i| rooms.with_value(|rooms| inspector(&rooms[i], people, tab, plan)))
     };
     let listing = move || data.overlap || (list.get() && tools.target.get().is_none());
     let viewport = NodeRef::<leptos::html::Div>::new();
@@ -340,7 +359,7 @@ fn render(
         <div class="blueprint" hidden=move||count.get()==0>
             <div class="viewport" node_ref=viewport tabindex="0" role="region" aria-label="Vault rooms">
                 <div class="floors" on:click=move|ev|plan.blank(&ev)
-                    on:dragover=move|ev|if plan.source.get_untracked().is_some(){ev.prevent_default()}
+                    on:dragover=move|ev|if plan.source.get_untracked().is_some()||plan.dragging.get_untracked().is_some(){ev.prevent_default()}
                     on:drop=move|ev|{ev.prevent_default();plan.blank(&ev)}
                     class:layered=move||tools.overlay.get()!=tools::Overlay::Off class:listing=move||listing() class:compact=move||scale.get()==0 style=sizing>
                     {floors}{rocks}{tiles}{planner::targets(plan)}
@@ -348,6 +367,7 @@ fn render(
             </div>
             <section class="inspector" aria-label="Room inspector"><div aria-live="polite">{details}</div>{mini}</section>
         </div>
+        {staff::panel(selection,people)}
         <p class="note">"Preview only · Layout changes cannot be downloaded yet · ◆ Rock"</p>
     }
 }

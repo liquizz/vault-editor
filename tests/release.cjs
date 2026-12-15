@@ -137,6 +137,12 @@ async function check(engine) {
       .locator(".upgrade-total")
       .getByText(/500 caps remaining/)
       .waitFor();
+    await page.locator(".candidates button").first().tap();
+    await page.getByText("Confirm transfer").tap();
+    await page
+      .locator(".assigned")
+      .getByText(/Pia West/)
+      .waitFor();
     assert.equal(await edited.count(), 0);
     await page.getByText("Verify changes").tap();
     await page.getByText(/Preview verified in memory/).waitFor();

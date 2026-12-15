@@ -79,7 +79,7 @@ See the [layout editor plan](docs/vault-layout.md) for the proposed interface, s
 - [x] 5.2 Search rooms, explore heatmaps and inspect vault diagnostics.
 - [ ] 5.3 Move eligible rooms, swap equal-size rooms and undo or redo actions. Preview implemented, pending in-game verification before export.
 - [ ] 5.4 Preview room upgrades with coordinated caps edits. Cost previews implemented, pending paired game saves and reload tests before export.
-- [ ] 5.5 Recommend dwellers by SPECIAL and reassign eligible dwellers.
+- [ ] 5.5 Recommend dwellers by SPECIAL and reassign eligible dwellers. Preview implemented, pending paired saves and in-game verification before export.
 - [ ] 5.6 Save named local blueprints, compare layouts and apply a reviewed plan.
 
 ### 6. Construction and optimization

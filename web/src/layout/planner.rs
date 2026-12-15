@@ -1,7 +1,7 @@
 use super::{Cue, Selection, label, play};
 use leptos::prelude::*;
 use vault_core::{
-    Changes, Layout, LayoutAction, LayoutDraft, Placement, Position, Resource, Upgrade,
+    Changes, Layout, LayoutAction, LayoutDraft, Placement, Position, Resource, Transfer, Upgrade,
 };
 
 #[derive(Clone, Copy)]
@@ -15,6 +15,8 @@ pub struct Planner {
     pub pending: RwSignal<Option<Placement>>,
     budget: Memo<Option<u32>>,
     pub upgrading: RwSignal<Option<Upgrade>>,
+    pub transfer: RwSignal<Option<Transfer>>,
+    pub dragging: RwSignal<Option<u32>>,
     issue: RwSignal<Option<&'static str>>,
     invalidate: Callback<()>,
 }
@@ -51,6 +53,8 @@ impl Planner {
                 })
             }),
             upgrading: RwSignal::new(None),
+            transfer: RwSignal::new(None),
+            dragging: RwSignal::new(None),
             list: RwSignal::new(layout.overlap),
             scale: RwSignal::new(1),
             draft: RwSignal::new(LayoutDraft::new(layout)),
@@ -66,6 +70,8 @@ impl Planner {
         self.draft.with(|d| d.actions().len())
     }
     pub fn cancel(self) {
+        self.transfer.set(None);
+        self.dragging.set(None);
         self.upgrading.set(None);
         self.source.set(None);
         self.pending.set(None);
@@ -82,6 +88,28 @@ impl Planner {
         self.invalidate.run(());
         self.draft.set(next);
         play(Cue::Confirm);
+    }
+    pub fn offer(self, id: u32, target: usize) {
+        self.cancel();
+        match self
+            .draft
+            .with_untracked(|d| d.layout().transfer(id, target))
+        {
+            Ok(step) => {
+                self.transfer.set(Some(step));
+                play(Cue::Select)
+            }
+            Err(reason) => {
+                self.issue.set(Some(reason));
+                play(Cue::Error)
+            }
+        }
+    }
+    pub fn confirm_transfer(self, t: Transfer) {
+        self.change(|d| d.assign(t));
+        if self.issue.get_untracked().is_none() {
+            self.index.set(t.target)
+        }
     }
     pub fn reset(self) {
         self.cancel();
@@ -164,12 +192,21 @@ impl Planner {
             }
         }
     }
-    pub fn review(self) -> impl IntoView {
+    pub fn review(self, people: super::People) -> impl IntoView {
         let actions = move || {
             self.draft.with(|d| {
                 d.actions()
                     .iter()
                     .map(|&a| match a {
+                        LayoutAction::Transfer(t) => format!(
+                            "{} #{} · {} #{} → {} #{}",
+                            super::staff::name(people, t.id),
+                            t.id,
+                            label(&d.layout().rooms[t.source].kind),
+                            d.layout().rooms[t.source].id,
+                            label(&d.layout().rooms[t.target].kind),
+                            d.layout().rooms[t.target].id
+                        ),
                         LayoutAction::Place(p) => describe(d.layout(), p),
                         LayoutAction::Upgrade(u) => format!(
                             "Upgrade {} #{} · L{} → L{} · −{} caps",

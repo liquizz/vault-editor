@@ -22,6 +22,8 @@ pub struct Room {
     pub dwellers: Option<Vec<u32>>,
     #[serde(skip)]
     pub(crate) busy: bool,
+    #[serde(skip)]
+    pub(crate) conflict: bool,
 }
 
 fn recorded_power<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Option<bool>, D::Error> {
@@ -55,6 +57,7 @@ pub struct Layout {
     pub floors: u16,
     pub overlap: bool,
     pub(crate) obstacles_known: bool,
+    pub(crate) workers: BTreeMap<u32, crate::staffing::Worker>,
 }
 
 impl Layout {
@@ -119,7 +122,10 @@ impl Room {
                 }
             })
             .collect::<BTreeSet<_>>();
-        (!issues.is_empty()).then(|| issues.into_iter().collect::<Vec<_>>().join(", "))
+        if issues.is_empty() {
+            return self.conflict.then(|| "Unconfirmed room references".into());
+        }
+        Some(issues.into_iter().collect::<Vec<_>>().join(", "))
     }
 }
 
@@ -140,18 +146,6 @@ fn read_room(raw: &serde_json::value::RawValue) -> Option<Room> {
     .then_some(room)
 }
 
-fn references(root: &Object) -> Option<BTreeSet<u32>> {
-    let mut ids = BTreeSet::new();
-    for raw in root.child("dwellers")?.array("dwellers")? {
-        let person: Object = serde_json::from_str(raw.get()).ok()?;
-        let id: i64 = serde_json::from_str(person.raw("savedRoom")?).ok()?;
-        if id >= 0 {
-            ids.insert(u32::try_from(id).ok()?);
-        }
-    }
-    Some(ids)
-}
-
 pub(crate) fn locate(plain: &[u8]) -> Option<Layout> {
     let root = serde_json::from_slice::<Object>(plain).ok()?;
     let vault = root.child("vault")?;
@@ -167,9 +161,12 @@ pub(crate) fn locate(plain: &[u8]) -> Option<Layout> {
     if !rooms.iter().all(|room| ids.insert(room.id)) {
         return None;
     }
-    let saved = references(&root);
+    let workers = crate::staffing::workers(&root);
+    let conflicts = workers
+        .as_ref()
+        .map(|w| crate::staffing::conflicts(&rooms, w));
     for room in &mut rooms {
-        room.busy |= saved.as_ref().is_none_or(|ids| ids.contains(&room.id));
+        room.conflict = conflicts.as_ref().is_none_or(|bad| bad.contains(&room.id));
     }
     rooms.retain(|room| room.kind != "FakeWasteland");
     rooms.sort_by_key(|room| (room.row, room.col));
@@ -199,6 +196,7 @@ pub(crate) fn locate(plain: &[u8]) -> Option<Layout> {
         floors,
         overlap,
         obstacles_known,
+        workers: workers.unwrap_or_default(),
     })
 }
 
@@ -237,6 +235,7 @@ mod tests {
         );
         layout.rooms[0].power = Some(true);
         layout.rooms[0].dwellers = Some(vec![]);
+        layout.rooms[0].conflict = false;
         assert!(layout.diagnostics(&roster).is_empty());
         layout.rooms[0].power = Some(false);
         layout.rooms[0].dwellers = Some(vec![4, 5]);

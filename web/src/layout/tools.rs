@@ -9,6 +9,7 @@ pub const COMMANDS: &[&str] = &[
     "overlay staffing",
     "overlay power",
     "overlay level",
+    "overlay fit",
     "overlay off",
     "undo",
     "redo",
@@ -43,21 +44,24 @@ pub(super) enum Overlay {
     Off,
     Power,
     Staffing,
+    Fit,
     Level,
 }
 
 impl Overlay {
     fn legend(self) -> &'static str {
         match self {
-            Self::Off => "Saved room data",
+            Self::Off => "Room overview",
+            Self::Fit => "Average base SPECIAL for the room · Brighter = higher · ? = unknown",
             Self::Power => "On · Stripes = off · ? = unknown",
             Self::Staffing => "Assigned count · Stripes = empty · ? = unknown",
             Self::Level => "Room level · Brighter shading = higher level (up to 3)",
         }
     }
-    pub fn reading(self, room: &Room) -> (&'static str, String) {
+    pub fn reading(self, room: &Room, people: super::People) -> (&'static str, String) {
         let count = room.dwellers.as_ref().map(Vec::len);
         match self {
+            Self::Fit => super::staff::fit(room, people),
             Self::Off => (
                 "",
                 format!(
@@ -118,6 +122,7 @@ impl Tools {
         if let Some(layer) = cmd.strip_prefix("overlay ") {
             self.overlay.set(match layer {
                 "power" => Overlay::Power,
+                "fit" => Overlay::Fit,
                 "level" => Overlay::Level,
                 "staffing" => Overlay::Staffing,
                 _ => Overlay::Off,
@@ -136,6 +141,7 @@ impl Tools {
             ("Power", Overlay::Power),
             ("Staffing", Overlay::Staffing),
             ("Level", Overlay::Level),
+            ("Fit", Overlay::Fit),
         ];
         let options = layers
             .into_iter()

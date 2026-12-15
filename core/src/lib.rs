@@ -7,6 +7,8 @@ pub use inventory::{InventoryChanges, Item, MAX_QUANTITY};
 mod placement;
 mod resources;
 mod rooms;
+mod staffing;
+pub use staffing::Transfer;
 mod upgrades;
 use aes::{
     Aes256,

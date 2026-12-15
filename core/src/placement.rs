@@ -34,7 +34,7 @@ impl Room {
         if self.dwellers.as_deref() != Some(&[]) {
             return Err("Occupied or missing assignments");
         }
-        if self.busy || self.current_state_name.as_deref() != Some("Idle") {
+        if self.conflict || self.busy || self.current_state_name.as_deref() != Some("Idle") {
             return Err("Room is busy or idle status is unconfirmed");
         }
         Ok(())
@@ -161,6 +161,9 @@ impl LayoutDraft {
 
     fn apply(&mut self, step: LayoutAction) -> Check<()> {
         let checked = match step {
+            LayoutAction::Transfer(t) => {
+                LayoutAction::Transfer(self.layout.transfer(t.id, t.target)?)
+            }
             LayoutAction::Place(p) => LayoutAction::Place(self.preview(p.source, p.to)?),
             LayoutAction::Upgrade(u) => LayoutAction::Upgrade(self.quote(u.index)?),
         };
@@ -177,6 +180,7 @@ impl LayoutDraft {
                 self.layout.rooms[u.index].level = if reverse { u.from } else { u.from + 1 };
                 return;
             }
+            LayoutAction::Transfer(t) => return self.layout.relocate(t, reverse),
             LayoutAction::Place(p) => p,
         };
         let (from, to) = if reverse {
@@ -360,10 +364,10 @@ impl LayoutDraft {
             layout
                 .rooms
                 .iter()
-                .map(|r| (r.id, r.position(), r.level))
+                .map(|r| (r.id, r.position(), r.level, r.dwellers.clone()))
                 .collect::<BTreeSet<_>>()
         };
-        positions(&self.layout) == positions(actual)
+        positions(&self.layout) == positions(actual) && self.layout.workers == actual.workers
     }
 }
 
@@ -391,6 +395,7 @@ impl crate::Save {
                 .map_err(|_| Verification)?;
             by_id.insert(id, obj);
         }
+        self.assignment_edits(&original, &plan.layout, &by_id, edits)?;
         for (old, new) in original.rooms.iter().zip(&plan.layout.rooms) {
             if old.position() == new.position() && old.level == new.level {
                 continue;
