@@ -271,6 +271,19 @@ pub fn panel(
     view! {{plans::panel(plan)}{map}}
 }
 
+fn restore_viewport(plan: Planner, viewport: NodeRef<leptos::html::Div>, center: impl FnOnce()) {
+    let Some((x, y)) = plan.book.pan.get_value() else {
+        return center();
+    };
+    plan.book.pan.set_value(None);
+    request_animation_frame(move || {
+        if let Some(el) = viewport.try_get_untracked().flatten() {
+            el.set_scroll_left(x);
+            el.set_scroll_top(y);
+        }
+    })
+}
+
 fn render(
     data: Layout,
     people: People,
@@ -334,18 +347,7 @@ fn render(
         tools.filters.track();
         tab.track();
         if tab.get_untracked() == "Layout" {
-            let pan = plan.book.pan.get_value();
-            plan.book.pan.set_value(None);
-            if let Some((x, y)) = pan {
-                request_animation_frame(move || {
-                    if let Some(el) = viewport.try_get_untracked().flatten() {
-                        el.set_scroll_left(x);
-                        el.set_scroll_top(y);
-                    }
-                })
-            } else {
-                center()
-            }
+            restore_viewport(plan, viewport, center);
         }
     });
     let sizing = move || {
