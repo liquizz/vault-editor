@@ -138,7 +138,7 @@ aside,
   display: block;
   text-align: left;
 }
-#caps {
+.editor input {
   width: 100%;
   margin: 8px 0;
   padding: 12px;
@@ -166,4 +166,115 @@ aside,
 }
 .original:hover {
   color: #10251f;
+}
+.loaded {
+  max-width: 760px;
+  margin: 3vh auto;
+  padding: clamp(16px, 4vw, 36px);
+}
+.loaded .door,
+.loaded > p {
+  display: none;
+}
+.loaded h1 {
+  font-size: clamp(26px, 4vw, 34px);
+  margin: 8px 0;
+}
+.loaded > [role="status"] {
+  margin: 0;
+  color: #abefb9;
+  font-size: 14px;
+}
+.loaded .summary {
+  margin-top: 4px;
+}
+fieldset {
+  min-width: 0;
+  border: none;
+  text-align: left;
+  margin: 0;
+  padding: 0;
+}
+legend {
+  font: 700 12px monospace;
+  text-transform: uppercase;
+  letter-spacing: 1.6px;
+  color: #a6e9bb;
+  padding: 0;
+  margin-bottom: 10px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 0 16px;
+}
+.grid > div {
+  min-width: 0;
+}
+.grid label,
+.missing {
+  font-size: 14px;
+}
+.missing {
+  color: #a1bbaf;
+}
+.missing span {
+  display: block;
+  font: 14px monospace;
+  padding: 14px 0;
+}
+.editor .hint {
+  font: 13px monospace;
+  min-height: 24px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.editor input {
+  margin: 4px 0;
+  font-size: 19px;
+  padding: 10px;
+}
+.editor input:focus {
+  outline: 2px solid #ffda90;
+}
+.editor input[aria-invalid="true"] {
+  border-color: #ff9e85;
+}
+.editor input[aria-invalid="true"] + .hint {
+  color: #ff9e85;
+}
+.editor .note {
+  max-width: none;
+  font-size: 14px;
+  margin: 4px 0 12px;
+}
+.review {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid #436658;
+}
+.review button {
+  width: auto;
+  margin: 0;
+}
+@media (max-width: 520px) {
+  .grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 0 10px;
+  }
+  .grid label {
+    min-height: 42px;
+    display: flex;
+    align-items: end;
+  }
+  .hint {
+    padding-bottom: 8px;
+  }
+  .grid .missing {
+    align-self: center;
+  }
+  .editor input {
+    font-size: 16px;
+  }
 }

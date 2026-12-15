@@ -2,9 +2,17 @@
 
 A browser-based Fallout Shelter save utility written in Rust and Leptos. All processing happens in WebAssembly on the device.
 
-**Experimental caps editor.** Open a copy of an encrypted save up to 8 MiB. Enter a whole number from 0 to 999,999, review the before and after values, then choose **Verify changes** and **Download edited copy**. Reset restores the original balance. The unchanged download remains available even when caps editing is unsupported.
+**Experimental resource dashboard.** Open a copy of an encrypted save up to 8 MiB. Edit any combination of supported values, review each change and choose **Verify changes** followed by **Download edited copy**. Reset all restores every original value. Changing any input invalidates the previously verified download.
 
-Only the digits of `vault.storage.resources.Nuka` are replaced. The editor preserves trailing decimal zeros, historical balances and unknown fields. Missing, ambiguous or unsupported balances remain read-only. The range is an editor restriction. Each download is decrypted and compared with the intended plaintext before being offered. Base64 whitespace may change.
+| Group | Resources | Accepted values |
+| --- | --- | --- |
+| Currency | Caps, Nuka-Cola Quantum | Whole numbers |
+| Utilities | Food, water, power | Up to two decimal places |
+| Medical supplies | Stimpaks, RadAway | Whole numbers |
+
+The editor accepts 0 through 999,999. Actual game storage capacity may be lower. Missing or unsupported fields remain unavailable. Ambiguous resource paths disable editing. An unchanged copy is always available for valid saves.
+
+Only selected number tokens in `vault.storage.resources` are replaced. The editor preserves the original decimal precision where possible, historical balances, bonuses and unknown fields. Each download is decrypted and compared with the intended plaintext before being offered. Base64 whitespace may change.
 
 Keep an independent backup. Export has been tested with a [public sample](https://github.com/dneverson/fallout-shelter-save-editor/tree/HEAD/public/baseline), but loading the result in-game is still unverified. Files stay in memory until closed or refreshed.
 

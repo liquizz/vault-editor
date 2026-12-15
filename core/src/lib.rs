@@ -1,12 +1,13 @@
 //! Compatibility with the legacy PlayerData format. Never serialize the
 //! parsed summary back to disk. The original JSON bytes are authoritative.
-mod caps;
+mod resources;
 use aes::{
     Aes256,
     cipher::{BlockDecryptMut, BlockEncryptMut, KeyIvInit, block_padding::Pkcs7},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
-pub use caps::MAX_CAPS;
+pub use resources::{Changes, Resource};
+pub const MAX_CAPS: u32 = 999_999;
 use pbkdf2::pbkdf2_hmac;
 use sha1::Sha1;
 
@@ -17,6 +18,7 @@ const IV: &[u8; 16] = b"tu89geji340t89u2";
 pub enum Error {
     Size,
     InvalidCaps,
+    InvalidResource(Resource),
     Encoding,
     Cipher,
     Document,
@@ -53,7 +55,7 @@ pub struct CopyResult {
 pub struct Save {
     plain: Vec<u8>,
     sections: usize,
-    caps: Option<caps::Caps>,
+    fields: resources::Fields,
 }
 
 impl Save {
@@ -70,32 +72,76 @@ impl Save {
             .filter(|obj| obj.get("vault").is_some_and(|v| v.is_object()))
             .ok_or(Error::Document)?
             .len();
-        let caps = parsed
-            .pointer("/vault/storage/resources/Nuka")
-            .filter(|v| v.is_number())
-            .and_then(|_| caps::locate(&plain));
+        let fields = if parsed
+            .pointer("/vault/storage/resources")
+            .is_some_and(|r| r.is_object())
+        {
+            resources::locate(&plain)
+        } else {
+            resources::Fields::new()
+        };
         Ok(Self {
             plain,
             sections,
-            caps,
+            fields,
         })
     }
 
+    pub fn value(&self, kind: Resource) -> Option<&str> {
+        self.fields.get(&kind).map(|field| field.value.as_str())
+    }
+
     pub fn caps(&self) -> Option<u32> {
-        self.caps.as_ref().map(|field| field.value)
+        self.value(Resource::Caps)?.parse().ok()
     }
 
     pub fn export(&self, change: Option<u32>) -> Result<CopyResult, Error> {
-        let mut plain = self.plain.clone();
-        if let Some(value) = change {
-            let field = self
-                .caps
-                .as_ref()
-                .filter(|_| value <= MAX_CAPS)
-                .ok_or(Error::InvalidCaps)?;
-            plain.splice(field.digits.clone(), value.to_string().bytes());
-            if caps::locate(&plain).map(|field| field.value) != Some(value) {
-                return Err(Error::Verification);
+        let changes = change
+            .into_iter()
+            .map(|n| (Resource::Caps, n.to_string()))
+            .collect();
+        self.export_resources(&changes).map_err(|e| match e {
+            Error::InvalidResource(Resource::Caps) => Error::InvalidCaps,
+            other => other,
+        })
+    }
+
+    pub fn export_resources(&self, changes: &Changes) -> Result<CopyResult, Error> {
+        let mut edits = Vec::new();
+        for (&kind, input) in changes {
+            let field = self.fields.get(&kind).ok_or(Error::InvalidResource(kind))?;
+            let mut value = kind.normalize(input).ok_or(Error::InvalidResource(kind))?;
+            if value == field.value {
+                continue;
+            }
+            if field.precision > 0 {
+                if !value.contains('.') {
+                    value.push('.');
+                }
+                let width = value.split_once('.').unwrap().1.len();
+                value.extend(std::iter::repeat_n(
+                    '0',
+                    field.precision.saturating_sub(width),
+                ));
+            }
+            edits.push((field.range.clone(), value));
+        }
+        // Copy untouched spans verbatim. Replacement lengths may differ.
+        edits.sort_by_key(|(range, _)| range.start);
+        let mut plain = Vec::with_capacity(self.plain.len());
+        let mut cursor = 0;
+        for (range, value) in edits {
+            plain.extend_from_slice(&self.plain[cursor..range.start]);
+            plain.extend_from_slice(value.as_bytes());
+            cursor = range.end;
+        }
+        plain.extend_from_slice(&self.plain[cursor..]);
+        if !changes.is_empty() {
+            let actual = resources::locate(&plain);
+            for (&kind, input) in changes {
+                if actual.get(&kind).map(|f| &f.value) != kind.normalize(input).as_ref() {
+                    return Err(Error::Verification);
+                }
             }
         }
         let key = key();

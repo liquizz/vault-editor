@@ -48,3 +48,41 @@ fn changes_only_caps_and_retains_original() {
     let no_caps = Save::open(include_bytes!("sample.b64")).unwrap();
     assert_eq!(no_caps.export(Some(1)).unwrap_err(), Error::InvalidCaps);
 }
+
+#[test]
+fn edits_are_atomic_and_byte_exact() {
+    use Resource::*;
+    let save = Save::open(include_bytes!("resources.b64")).unwrap();
+    let mut changes = Changes::from([
+        (Caps, "19".into()),
+        (Food, "0".into()),
+        (Power, "245.75".into()),
+        (Water, "4.5".into()),
+        (Stimpaks, "3".into()),
+        (RadAway, "12".into()),
+        (Quantum, "42".into()),
+    ]);
+    assert_eq!(
+        save.export_resources(&changes).unwrap().file,
+        include_bytes!("stocked.b64")
+    );
+    for (kind, bad) in [
+        (Food, "2.001"),
+        (Water, "-1"),
+        (Power, "999999.1"),
+        (Quantum, "1.2"),
+        (Stimpaks, ".1"),
+        (RadAway, "2e3"),
+    ] {
+        let old = changes.insert(kind, bad.into()).unwrap();
+        assert_eq!(
+            save.export_resources(&changes).unwrap_err(),
+            Error::InvalidResource(kind)
+        );
+        changes.insert(kind, old);
+    }
+    assert_eq!(
+        save.export(None).unwrap().file,
+        include_bytes!("resources.b64")
+    );
+}

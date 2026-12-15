@@ -1,7 +1,7 @@
 use js_sys::{Array, Uint8Array};
 use leptos::prelude::*;
 use std::sync::Arc;
-use vault_core::{Error, MAX_BYTES, MAX_CAPS, Save};
+use vault_core::{Changes, Error, MAX_BYTES, Resource, Save};
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{Blob, File, HtmlInputElement, Url};
@@ -54,63 +54,133 @@ fn blob_url(bytes: &[u8]) -> Result<String, &'static str> {
 }
 
 #[component]
-fn CapsEditor(save: Arc<Save>, filename: String) -> impl IntoView {
-    let Some(original) = save.caps() else {
-        return view! {<p>"Caps unavailable for this save. You can still download an unchanged copy."</p>}.into_any();
-    };
-    let (text, set_text) = signal(original.to_string());
-    let (link, set_link) = signal(None::<String>);
-    let (error, set_error) = signal(false);
+fn ResourceEditor(save: Arc<Save>, filename: String) -> impl IntoView {
+    use Resource::*;
+    let groups = [
+        (
+            "Currency",
+            &[
+                (Caps, "caps", "Caps"),
+                (Quantum, "quantum", "Nuka-Cola Quantum"),
+            ][..],
+        ),
+        (
+            "Utilities",
+            &[
+                (Food, "food", "Food"),
+                (Water, "water", "Water"),
+                (Power, "power", "Power"),
+            ][..],
+        ),
+        (
+            "Medical supplies",
+            &[
+                (Stimpaks, "stimpaks", "Stimpaks"),
+                (RadAway, "radaway", "RadAway"),
+            ][..],
+        ),
+    ];
+    let initial: Changes = groups
+        .iter()
+        .flat_map(|(_, items)| items.iter())
+        .filter_map(|&(kind, _, _)| save.value(kind).map(|v| (kind, v.to_owned())))
+        .collect();
+    if initial.is_empty() {
+        return view!{<p>"No supported resources found. You can still download an unchanged copy."</p>}.into_any();
+    }
+    let original = StoredValue::new(initial.clone());
+    let drafts = RwSignal::new(initial);
+    let link = RwSignal::new(None::<String>);
+    let error = RwSignal::new(false);
     let release = move || {
         if let Some(url) = link.get_untracked() {
             let _ = Url::revoke_object_url(&url);
         }
     };
     on_cleanup(release);
-    let update = move |value| {
+    let invalidate = move || {
         release();
-        set_link.set(None);
-        set_error.set(false);
-        set_text.set(value);
+        link.set(None);
+        error.set(false);
     };
-    let value = move || {
-        let input = text.get();
-        if !input.bytes().all(|b| b.is_ascii_digit()) {
-            return None;
+    let changes = Memo::new(move |_| {
+        let mut edits = Changes::new();
+        for (kind, input) in drafts.get() {
+            let value = kind.normalize(&input)?;
+            if original.with_value(|values| values[&kind] != value) {
+                edits.insert(kind, value);
+            }
         }
-        input.parse::<u32>().ok().filter(|n| *n <= MAX_CAPS)
-    };
+        Some(edits)
+    });
     let prepare_edit = move |_| {
-        if let Some(n) = value().filter(|n| *n != original) {
+        if let Some(edits) = changes.get().filter(|v| !v.is_empty()) {
             match save
-                .export(Some(n))
+                .export_resources(&edits)
                 .ok()
                 .and_then(|copy| blob_url(&copy.file).ok())
             {
-                Some(url) => set_link.set(Some(url)),
-                None => set_error.set(true),
+                Some(url) => link.set(Some(url)),
+                None => error.set(true),
             }
         }
     };
-    view! {
+    let panels = groups
+        .into_iter()
+        .map(|(title, items)| {
+            let fields = items
+                .iter()
+                .map(|&(kind, id, label)| {
+                    let Some(start) = original.with_value(|v| v.get(&kind).cloned()) else {
+                        return view! {<div class="missing">{label}<span>"Unavailable"</span></div>}
+                            .into_any();
+                    };
+                    let current = move || drafts.with(|values| values[&kind].clone());
+                    let valid = move || kind.normalize(&current());
+                    let hint = format!("{id}-hint");
+                    view!{
+                <div>
+                    <label for=id>{label}</label>
+                    <input id=id inputmode=if kind.fractional(){"decimal"}else{"numeric"}
+                        autocomplete="off" aria-describedby=hint.clone()
+                        aria-invalid=move ||valid().is_none().to_string()
+                        prop:value=current on:input=move |ev|{
+                            invalidate();
+                            drafts.update(|d|{d.insert(kind,event_target_value(&ev));});
+                        }/>
+                    <div class="hint" id=hint role="status">{move ||match valid(){
+                        None if kind.fractional()=>"0–999,999 · Up to 2 decimals".to_owned(),
+                        None=>"Whole numbers only · 0–999,999".to_owned(),
+                        Some(n) if n==start=>String::new(),
+                        Some(n) if kind==Caps=>format!("{start} → {n} caps"),
+                        Some(n)=>format!("{start} → {n}"),
+                    }}</div>
+                </div>
+            }.into_any()
+                })
+                .collect_view();
+            view! {<fieldset><legend>{title}</legend><div class="grid">{fields}</div></fieldset>}
+        })
+        .collect_view();
+    view!{
         <div class="editor">
-            <label for="caps">"Caps"</label>
-            <input id="caps" inputmode="numeric" autocomplete="off" aria-describedby="preview"
-                prop:value=move || text.get() on:input=move |ev| update(event_target_value(&ev))/>
-            <div id="preview" role="status">{move || match value() {
-                None => "Enter a whole number from 0 to 999,999.".to_owned(),
-                Some(n) if n == original => format!("Current balance: {original} caps"),
-                Some(n) => format!("{original} → {n} caps"),
-            }}</div>
-            <button on:click=move |_| update(original.to_string())>"Reset"</button>
+            {panels}
+            <p class="note">"The editor accepts up to 999,999. Your vault’s storage limits may be lower."</p>
+            <div class="review">
+                <strong role="status">{move ||match changes.get(){
+                    None=>"Check highlighted values".to_owned(),
+                    Some(v) if v.is_empty()=>"No changes".to_owned(),
+                    Some(v) if v.len()==1=>"1 change".to_owned(),
+                    Some(v)=>format!("{} changes",v.len()),
+                }}</strong>
+                <button on:click=move |_|{invalidate();drafts.set(original.get_value());}>"Reset all"</button>
+            </div>
             <button class="primary" on:click=prepare_edit
-                disabled=move || value().is_none_or(|n| n == original) || link.get().is_some()>
+                disabled=move ||changes.with(|v|v.as_ref().is_none_or(Changes::is_empty)) ||link.get().is_some()>
                 "Verify changes"
             </button>
-            {move || link.get().map(|url| view! {
-                <a href=url download=filename.clone()>"Download edited copy ↓"</a>
-            })}
-            {move || error.get().then(|| view! {<p role="alert">"Export failed. Try another value."</p>})}
+            {move ||link.get().map(|url|view!{<a href=url download=filename.clone()>"Download edited copy ↓"</a>})}
+            {move ||error.get().then(||view!{<p role="alert">"Export failed. Try another value."</p>})}
         </div>
     }.into_any()
 }
@@ -150,14 +220,14 @@ fn App() -> impl IntoView {
     view! {
     <main>
     <header><strong>"VAULT EDITOR"</strong><small>"●  LOCAL ONLY"</small></header>
-    <section>
+    <section class:loaded=move ||download.with(Option::is_some)>
     <div class="door" aria-hidden="true"><div></div></div>
     <small>"FALLOUT SHELTER  /  SAVE UTILITY"</small>
-    <h1>"Edit your vault"</h1>
-    <p>"Adjust caps and download a separate save. Your file stays on this device."</p>
+    <h1>{move ||if download.with(Option::is_some){"Vault resources"}else{"Edit your vault"}}</h1>
+    <p>"Adjust resources and download a separate save. Your file stays on this device."</p>
     <div role="status">{status}</div>
     {move || match download.get(){
-    Some(item)=>view!{<div class="summary">{item.summary}</div><CapsEditor save=item.save filename=item.edited_name/><a class="original" href=item.url download=item.name>"Download unchanged copy ↓"</a><button on:click=move |_|clear()>"Close file"</button>}.into_any(),
+    Some(item)=>view!{<div class="summary">{item.summary}</div><ResourceEditor save=item.save filename=item.edited_name/><a class="original" href=item.url download=item.name>"Download unchanged copy ↓"</a><button on:click=move |_|clear()>"Close file"</button>}.into_any(),
     None=>view!{<label class="picker">"Open save file"<input type="file" accept=".sav" disabled=busy on:change=select/></label><footer>".sav files · Up to 8 MiB"</footer>}.into_any()
     }}
     </section>
