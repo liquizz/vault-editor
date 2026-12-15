@@ -76,7 +76,7 @@ p {
   margin: 0 auto 26px;
   max-width: 370px;
 }
-label,
+.picker,
 a,
 button {
   display: block;
@@ -96,18 +96,18 @@ button {
   background: transparent;
   margin-top: 8px;
 }
-label:hover,
+.picker:hover,
 a:hover {
   background: #ccfad7;
 }
-input {
+input[type="file"] {
   position: absolute;
   inset: 0;
   width: 100%;
   opacity: 0;
   cursor: pointer;
 }
-label:focus-within,
+.picker:focus-within,
 a:focus-visible,
 button:focus-visible {
   outline: 3px solid #ffd687;
@@ -127,4 +127,43 @@ aside,
 }
 [role="status"] {
   color: #ffda90;
+}
+.editor {
+  border-block: 1px solid #436658;
+  padding: 20px 0;
+  margin-bottom: 16px;
+}
+.editor label {
+  font-weight: bold;
+  display: block;
+  text-align: left;
+}
+#caps {
+  width: 100%;
+  margin: 8px 0;
+  padding: 12px;
+  border: 1px solid #85b599;
+  border-radius: 8px;
+  background: #091713;
+  color: #ebf6e8;
+  font: bold 22px monospace;
+}
+.primary:enabled {
+  color: #10251f;
+  background: #abefb9;
+}
+.primary:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.primary:has(+ a) {
+  display: none;
+}
+.original {
+  background: transparent;
+  color: #abefb9;
+  border: 1px solid #436658;
+}
+.original:hover {
+  color: #10251f;
 }

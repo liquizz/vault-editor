@@ -2,9 +2,11 @@
 
 A browser-based Fallout Shelter save utility written in Rust and Leptos. All processing happens in WebAssembly on the device.
 
-**Read-only preview.** Open a copy of an encrypted save up to 8 MiB. The app checks for a JSON vault object, shows a brief summary, re-encrypts the original plaintext and checks that decrypting the output reproduces every byte. Download the result as a separate `-copy.sav` file. Base64 whitespace may change.
+**Experimental caps editor.** Open a copy of an encrypted save up to 8 MiB. Enter a whole number from 0 to 999,999, review the before and after values, then choose **Verify changes** and **Download edited copy**. Reset restores the original balance. The unchanged download remains available even when caps editing is unsupported.
 
-The check cannot prove the game will load the result. No platform or game version has been verified yet. Keep an independent backup. The app does not edit fields, upload files or keep a history.
+Only the digits of `vault.storage.resources.Nuka` are replaced. The editor preserves trailing decimal zeros, historical balances and unknown fields. Missing, ambiguous or unsupported balances remain read-only. The range is an editor restriction. Each download is decrypted and compared with the intended plaintext before being offered. Base64 whitespace may change.
+
+Keep an independent backup. Export has been tested with a [public sample](https://github.com/dneverson/fallout-shelter-save-editor/tree/HEAD/public/baseline), but loading the result in-game is still unverified. Files stay in memory until closed or refreshed.
 
 ## Run locally
 

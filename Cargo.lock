@@ -1667,6 +1667,7 @@ dependencies = [
  "base64",
  "cbc",
  "pbkdf2",
+ "serde",
  "serde_json",
  "sha1",
 ]

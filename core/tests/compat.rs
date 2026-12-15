@@ -22,3 +22,29 @@ fn rejects_bad_input() {
         Error::Size
     );
 }
+
+#[test]
+fn changes_only_caps_and_retains_original() {
+    let source = include_bytes!("caps.b64");
+    let save = Save::open(source).unwrap();
+    assert_eq!(save.caps(), Some(8287));
+    assert_eq!(
+        save.export(Some(42)).unwrap().file,
+        include_bytes!("edited.b64")
+    );
+    for n in [0, MAX_CAPS] {
+        assert_eq!(
+            Save::open(&save.export(Some(n)).unwrap().file)
+                .unwrap()
+                .caps(),
+            Some(n)
+        );
+    }
+    assert_eq!(save.export(None).unwrap().file, source);
+    assert_eq!(
+        save.export(Some(MAX_CAPS + 1)).unwrap_err(),
+        Error::InvalidCaps
+    );
+    let no_caps = Save::open(include_bytes!("sample.b64")).unwrap();
+    assert_eq!(no_caps.export(Some(1)).unwrap_err(), Error::InvalidCaps);
+}
