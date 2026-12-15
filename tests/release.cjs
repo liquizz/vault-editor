@@ -117,12 +117,34 @@ async function check(engine) {
     await picker.selectOption({
       label: "Move Science lab · F02 C10 → F03 C03",
     });
-    await planner.getByText("Confirm").tap();
+    await planner.getByText("Confirm", { exact: true }).tap();
     await page.getByText("2 changes", { exact: true }).waitFor();
     assert.equal(await edited.count(), 0);
     await page.getByText("Verify changes").tap();
     await page.getByText(/Preview verified in memory/).waitFor();
     assert.equal(await edited.count(), 0);
+    const upgrade = planner.getByRole("button", {
+      name: "Upgrade",
+      exact: true,
+    });
+    assert(await upgrade.isDisabled());
+    await page.locator("nav").getByText("Resources").tap();
+    await page.locator("#caps").fill("5000");
+    await layout.tap();
+    await upgrade.tap();
+    await planner.getByText("Confirm upgrade").tap();
+    await page
+      .locator(".upgrade-total")
+      .getByText(/500 caps remaining/)
+      .waitFor();
+    assert.equal(await edited.count(), 0);
+    await page.getByText("Verify changes").tap();
+    await page.getByText(/Preview verified in memory/).waitFor();
+    assert(
+      await page
+        .locator(".screen")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    );
     await planner.getByText("Reset layout").tap();
     await page.getByText("1 change", { exact: true }).waitFor();
     await page.getByText("Verify changes").tap();

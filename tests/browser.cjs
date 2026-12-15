@@ -136,6 +136,7 @@ const { chromium } = require("playwright"),
       }
     }
     await require("./placement.cjs")(p, command);
+    await require("./upgrades.cjs")(p, command);
     await line.fill("scan");
     assert.equal(await suffix.textContent(), " vault");
     await command("find quarters");

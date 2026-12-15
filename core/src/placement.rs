@@ -1,5 +1,5 @@
 //! Reversible schematic previews. These rules do not authorize game exports.
-use crate::{Layout, Room};
+use crate::{Layout, LayoutAction, Room};
 use std::collections::{BTreeSet, VecDeque};
 
 pub type Position = (u16, u16);
@@ -44,8 +44,8 @@ impl Room {
 #[derive(Clone, Debug)]
 pub struct LayoutDraft {
     layout: Layout,
-    done: Vec<Placement>,
-    undone: Vec<Placement>,
+    done: Vec<LayoutAction>,
+    undone: Vec<LayoutAction>,
 }
 
 impl LayoutDraft {
@@ -59,7 +59,7 @@ impl LayoutDraft {
     pub fn layout(&self) -> &Layout {
         &self.layout
     }
-    pub fn actions(&self) -> &[Placement] {
+    pub fn actions(&self) -> &[LayoutAction] {
         &self.done
     }
     pub fn can_redo(&self) -> bool {
@@ -159,15 +159,26 @@ impl LayoutDraft {
             .collect()
     }
 
-    fn apply(&mut self, step: Placement) -> Check<()> {
-        if self.preview(step.source, step.to)? != step {
-            return Err("Layout changed. Select the destination again.");
+    fn apply(&mut self, step: LayoutAction) -> Check<()> {
+        let checked = match step {
+            LayoutAction::Place(p) => LayoutAction::Place(self.preview(p.source, p.to)?),
+            LayoutAction::Upgrade(u) => LayoutAction::Upgrade(self.quote(u.index)?),
+        };
+        if checked != step {
+            return Err("Layout changed. Review the action again.");
         }
         self.set(step, false);
         self.done.push(step);
         Ok(())
     }
-    fn set(&mut self, step: Placement, reverse: bool) {
+    fn set(&mut self, action: LayoutAction, reverse: bool) {
+        let step = match action {
+            LayoutAction::Upgrade(u) => {
+                self.layout.rooms[u.index].level = if reverse { u.from } else { u.from + 1 };
+                return;
+            }
+            LayoutAction::Place(p) => p,
+        };
         let (from, to) = if reverse {
             (step.to, step.from)
         } else {
@@ -181,6 +192,9 @@ impl LayoutDraft {
         }
     }
     pub fn commit(&mut self, step: Placement) -> Check<()> {
+        self.commit_action(LayoutAction::Place(step))
+    }
+    pub(crate) fn commit_action(&mut self, step: LayoutAction) -> Check<()> {
         self.apply(step)?;
         self.undone.clear();
         Ok(())
@@ -191,8 +205,13 @@ impl LayoutDraft {
         self.undone.push(step);
         Ok(())
     }
-    pub fn redo(&mut self) -> Check<()> {
+    pub fn redo(&mut self, budget: Option<u32>) -> Check<()> {
         let step = *self.undone.last().ok_or("Nothing to redo")?;
+        if let LayoutAction::Upgrade(u) = step
+            && self.balance(budget)? < u.cost
+        {
+            return Err("Insufficient caps");
+        }
         self.apply(step)?;
         self.undone.pop();
         Ok(())
@@ -336,12 +355,12 @@ fn connected(layout: &Layout, cells: &[Option<usize>], width: usize, entry: usiz
 }
 
 impl LayoutDraft {
-    pub(crate) fn same_positions(&self, actual: &Layout) -> bool {
+    pub(crate) fn same_rooms(&self, actual: &Layout) -> bool {
         let positions = |layout: &Layout| {
             layout
                 .rooms
                 .iter()
-                .map(|r| (r.id, r.position()))
+                .map(|r| (r.id, r.position(), r.level))
                 .collect::<BTreeSet<_>>()
         };
         positions(&self.layout) == positions(actual)
@@ -351,14 +370,14 @@ impl LayoutDraft {
 impl crate::Save {
     pub(crate) fn layout_edits(
         &self,
-        actions: &[Placement],
+        actions: &[LayoutAction],
         edits: &mut Vec<(std::ops::Range<usize>, String)>,
     ) -> Result<LayoutDraft, crate::Error> {
         use crate::{Error::Verification, object::Object};
         let original = self.layout().ok_or(Verification)?;
         let mut plan = LayoutDraft::new(original.clone());
         for &step in actions {
-            plan.commit(step).map_err(|_| Verification)?
+            plan.apply(step).map_err(|_| Verification)?
         }
         let records = serde_json::from_slice::<Object>(&self.plain)
             .ok()
@@ -373,11 +392,18 @@ impl crate::Save {
             by_id.insert(id, obj);
         }
         for (old, new) in original.rooms.iter().zip(&plan.layout.rooms) {
-            if old.position() == new.position() {
+            if old.position() == new.position() && old.level == new.level {
                 continue;
             }
             let obj = by_id.get(&old.id).ok_or(Verification)?;
-            for (field, value) in [("row", new.row), ("col", new.col)] {
+            for (field, before, value) in [
+                ("row", old.row, new.row),
+                ("col", old.col, new.col),
+                ("level", old.level, new.level),
+            ] {
+                if before == value {
+                    continue;
+                }
                 let token = obj.raw(field).ok_or(Verification)?;
                 let start = token.as_ptr() as usize - self.plain.as_ptr() as usize;
                 edits.push((start..start + token.len(), value.to_string()));
@@ -453,10 +479,13 @@ mod tests {
         d.commit(second).unwrap();
         assert_eq!(at(&d, (3, 3)), storage);
         assert!(d.remove(0).is_err());
-        assert_eq!(d.actions(), [first, second]);
+        assert_eq!(
+            d.actions(),
+            [LayoutAction::Place(first), LayoutAction::Place(second)]
+        );
         d.undo().unwrap();
         assert_eq!(at(&d, (3, 3)), lab);
-        d.redo().unwrap();
+        d.redo(None).unwrap();
         assert_eq!(at(&d, (3, 19)), lab);
         d.undo().unwrap();
         d.commit(d.preview(lab, (2, 10)).unwrap()).unwrap();

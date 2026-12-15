@@ -1,6 +1,8 @@
 use super::{Cue, Selection, label, play};
 use leptos::prelude::*;
-use vault_core::{Layout, LayoutDraft, Placement, Position};
+use vault_core::{
+    Changes, Layout, LayoutAction, LayoutDraft, Placement, Position, Resource, Upgrade,
+};
 
 #[derive(Clone, Copy)]
 pub struct Planner {
@@ -11,6 +13,8 @@ pub struct Planner {
     pub source: RwSignal<Option<usize>>,
     options: StoredValue<Vec<Placement>>,
     pub pending: RwSignal<Option<Placement>>,
+    budget: Memo<Option<u32>>,
+    pub upgrading: RwSignal<Option<Upgrade>>,
     issue: RwSignal<Option<&'static str>>,
     invalidate: Callback<()>,
 }
@@ -32,8 +36,21 @@ fn describe(data: &Layout, step: Placement) -> String {
 }
 
 impl Planner {
-    pub fn new(layout: Layout, invalidate: impl Fn() + Send + Sync + 'static) -> Self {
+    pub fn new(
+        layout: Layout,
+        drafts: RwSignal<Changes>,
+        invalidate: impl Fn() + Send + Sync + 'static,
+    ) -> Self {
         Self {
+            budget: Memo::new(move |_| {
+                drafts.with(|d| {
+                    Resource::Caps
+                        .normalize(d.get(&Resource::Caps)?)?
+                        .parse()
+                        .ok()
+                })
+            }),
+            upgrading: RwSignal::new(None),
             list: RwSignal::new(layout.overlap),
             scale: RwSignal::new(1),
             draft: RwSignal::new(LayoutDraft::new(layout)),
@@ -49,6 +66,7 @@ impl Planner {
         self.draft.with(|d| d.actions().len())
     }
     pub fn cancel(self) {
+        self.upgrading.set(None);
         self.source.set(None);
         self.pending.set(None);
         self.issue.set(None);
@@ -73,7 +91,7 @@ impl Planner {
         if cmd == "undo" {
             self.change(LayoutDraft::undo)
         } else {
-            self.change(LayoutDraft::redo)
+            self.change(|d| d.redo(self.budget.get_untracked()))
         }
     }
     pub fn start(self, i: usize) {
@@ -128,12 +146,40 @@ impl Planner {
             (x * f64::from(cols) / width) as u16,
         ));
     }
+    pub fn spent(self) -> u32 {
+        self.draft.with(LayoutDraft::spent)
+    }
+    pub fn balance(self) -> Result<u32, &'static str> {
+        self.draft.with(|d| d.balance(self.budget.get()))
+    }
+    pub fn summary(self) -> String {
+        let cost = self.spent();
+        if cost == 0 {
+            return String::new();
+        }
+        match self.balance() {
+            Ok(n) => format!("Upgrades −{cost} · {n} caps remaining"),
+            Err(_) => {
+                format!("Upgrades require {cost} caps. Increase the budget or undo an upgrade.")
+            }
+        }
+    }
     pub fn review(self) -> impl IntoView {
         let actions = move || {
             self.draft.with(|d| {
                 d.actions()
                     .iter()
-                    .map(|&a| describe(d.layout(), a))
+                    .map(|&a| match a {
+                        LayoutAction::Place(p) => describe(d.layout(), p),
+                        LayoutAction::Upgrade(u) => format!(
+                            "Upgrade {} #{} · L{} → L{} · −{} caps",
+                            label(&d.layout().rooms[u.index].kind),
+                            u.id,
+                            u.from,
+                            u.from + 1,
+                            u.cost
+                        ),
+                    })
                     .collect::<Vec<_>>()
             })
         };
@@ -145,6 +191,7 @@ impl Planner {
         };
         view! {
             {rows}
+            <p class="upgrade-total" hidden=move||self.spent()==0>{move||self.summary()}</p>
             <p hidden=move||self.count()==0>"Layout changes are preview only. Reset layout to download other edits."</p>
             <p role="alert" hidden=move||self.issue.get().is_none()>{move||self.issue.get()}</p>
         }
@@ -190,6 +237,52 @@ fn destinations(plan: Planner) -> impl IntoView {
     }
 }
 
+fn estimate(plan: Planner, quote: Result<Upgrade, &'static str>) -> String {
+    let q = match quote {
+        Ok(q) => q,
+        Err(reason) => return reason.into(),
+    };
+    let balance = match plan.balance() {
+        Ok(n) if n >= q.cost => format!("{n} → {} caps", n - q.cost),
+        Ok(n) => format!("Insufficient caps · {n} available"),
+        Err(reason) => reason.into(),
+    };
+    format!(
+        "L{} → L{} · Est. {} caps · {balance}",
+        q.from,
+        q.from + 1,
+        q.cost
+    )
+}
+
+fn upgrade_controls(selection: Selection) -> impl IntoView {
+    let plan = selection.plan;
+    let quote = Memo::new(move |_| {
+        let i = selection.active.get().ok_or("Select a room")?;
+        plan.draft.with(|d| d.quote(i))
+    });
+    let blocked = move || {
+        plan.source.get().is_some()
+            || !matches!((quote.get(),plan.balance()),(Ok(q),Ok(n)) if q.cost<=n)
+    };
+    let confirming = move || plan.upgrading.get().is_some();
+    let confirm = move |_| {
+        if let Some(q) = plan.upgrading.get_untracked() {
+            plan.change(|d| d.upgrade(q, plan.budget.get_untracked()));
+        }
+    };
+    view! {
+        <div class="upgrade-row">
+            <span role="status">{move||estimate(plan,quote.get())}</span>
+            <button disabled=blocked hidden=confirming on:click=move |_|{
+                plan.cancel();plan.upgrading.set(quote.get_untracked().ok());play(Cue::Select);
+            }>"Upgrade"</button>
+            <button class="primary" hidden=move||!confirming() disabled=blocked on:click=confirm>"Confirm upgrade"</button>
+            <button hidden=move||!confirming() on:click=move |_|plan.cancel()>"Cancel"</button>
+        </div>
+    }
+}
+
 pub(super) fn toolbar(selection: Selection) -> impl IntoView {
     let plan = selection.plan;
     let active = selection.active;
@@ -213,7 +306,16 @@ pub(super) fn toolbar(selection: Selection) -> impl IntoView {
                 )
             });
         }
-        lock().unwrap_or("Choose Move or drag this room").to_owned()
+        if let Some(q) = plan.upgrading.get() {
+            return plan.draft.with(|d| {
+                format!(
+                    "Upgrade {} #{}? · Preview only",
+                    label(&d.layout().rooms[q.index].kind),
+                    q.id
+                )
+            });
+        }
+        "Layout preview only · No download".to_owned()
     };
     view! {
         <div class="planner">
@@ -228,6 +330,7 @@ pub(super) fn toolbar(selection: Selection) -> impl IntoView {
             </div>
             {move||plan.source.get().map(|_|destinations(plan))}
             <div class="plan-status" role="status">{feedback}</div>
+            {upgrade_controls(selection)}
         </div>
     }
 }

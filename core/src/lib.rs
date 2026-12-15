@@ -7,6 +7,7 @@ pub use inventory::{InventoryChanges, Item, MAX_QUANTITY};
 mod placement;
 mod resources;
 mod rooms;
+mod upgrades;
 use aes::{
     Aes256,
     cipher::{BlockDecryptMut, BlockEncryptMut, KeyIvInit, block_padding::Pkcs7},
@@ -16,6 +17,7 @@ pub use dwellers::{Attribute, Dweller, DwellerChanges, Roster, SPECIAL};
 pub use placement::{LayoutDraft, Placement, Position};
 pub use resources::{Changes, Resource};
 pub use rooms::{Layout, Rock, Room};
+pub use upgrades::{LayoutAction, Upgrade};
 pub const MAX_CAPS: u32 = 999_999;
 use pbkdf2::pbkdf2_hmac;
 use sha1::Sha1;
@@ -162,7 +164,7 @@ impl Save {
         changes: &Changes,
         people: &DwellerChanges,
         stock: &InventoryChanges,
-        actions: &[Placement],
+        actions: &[LayoutAction],
     ) -> Result<(), Error> {
         self.build_copy(changes, people, stock, actions).map(|_| ())
     }
@@ -172,7 +174,7 @@ impl Save {
         changes: &Changes,
         people: &DwellerChanges,
         stock: &InventoryChanges,
-        actions: &[Placement],
+        actions: &[LayoutAction],
     ) -> Result<CopyResult, Error> {
         let mut edits = Vec::new();
         let layout = if actions.is_empty() {
@@ -198,7 +200,11 @@ impl Save {
                 edits.push(field.edit(input).ok_or(Error::InvalidDweller)?);
             }
         }
-        self.resource_edits(changes, &mut edits)?;
+        let mut adjusted = changes.clone();
+        if let Some(plan) = &layout {
+            plan.charge(self, &mut adjusted)?;
+        }
+        self.resource_edits(&adjusted, &mut edits)?;
         // Copy untouched spans verbatim. Replacement lengths may differ.
         edits.sort_by_key(|(range, _)| range.start);
         let mut plain = Vec::with_capacity(self.plain.len());
@@ -211,7 +217,7 @@ impl Save {
         plain.extend_from_slice(&self.plain[cursor..]);
         self.verify_inventory(&plain, stock)?;
         self.verify_dwellers(&plain, people)?;
-        Self::verify_resources(&plain, changes)?;
+        Self::verify_resources(&plain, &adjusted)?;
         let key = key();
         let ciphertext = cbc::Encryptor::<Aes256>::new((&key).into(), IV.into())
             .encrypt_padded_vec_mut::<Pkcs7>(&plain);
@@ -224,7 +230,7 @@ impl Save {
         }
         if let Some(expected) = layout {
             let decoded = Save::open(&file)?.layout().ok_or(Error::Verification)?;
-            if !expected.same_positions(&decoded) {
+            if !expected.same_rooms(&decoded) {
                 return Err(Error::Verification);
             }
         }

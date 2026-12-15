@@ -63,8 +63,12 @@ Select a room, choose **Move**, then select a highlighted destination. Show a gh
 
 - [ ] Capture paired saves immediately before and after a single in-game upgrade. Repeat by room type, merge size and level. Separate unrelated timer changes from required updates to production, capacity, tasks, statistics and resources.
 - [ ] Implement a versioned table of verified transitions with prerequisites, level limits and exact field changes. Start with one demonstrated transition. Block unknown combinations, active rooms and upgrades that would cause unsupported merges.
-- [ ] Offer one level at a time with before and after values. Proposed default is to charge the verified in-game cost against the draft caps balance. Show the resulting total in Resources and Review changes, prevent overspending and undo the charge with the upgrade. Keep upgrades preview-only until cost and side effects are confirmed.
-- [ ] Test moving and upgrading the same room, repeated upgrades, maximum level, insufficient caps and manual caps edits in both orders.
+- [x] Offer one level at a time with before and after values. Charge estimated costs against the preview budget. Show the resulting total in Resources and Review changes, prevent overspending and undo the charge with the upgrade. Keep upgrades preview-only until cost and side effects are confirmed.
+- [x] Test moving and upgrading the same room, repeated upgrades, maximum level, insufficient caps and manual caps edits in both orders.
+
+**Preview prices v1** use the single, double and triple room upgrade tables for [Living Quarters](https://sharlikran.github.io/fsdoc/LivingQuarters.html), [Power Generator](https://sharlikran.github.io/fsdoc/PowerGenerator.html), [Diner](https://sharlikran.github.io/fsdoc/Diner.html), [Water Treatment](https://sharlikran.github.io/fsdoc/WaterTreatment.html), [Storage](https://sharlikran.github.io/fsdoc/StorageRoom.html), [Science Lab](https://sharlikran.github.io/fsdoc/ScienceLab.html) and [Medbay](https://sharlikran.github.io/fsdoc/Medbay.html). These are estimates for planning. No game version has been validated against paired saves.
+
+The simulation uses the same eligibility checks as moves and rejects adjacent same-type rooms that could merge at the target level. The input caps amount is the budget. The encrypted preview applies the total cost once and changes only the room level for each upgrade. No simulation of production, tasks, timers, capacity or power consumption is implied. Export and history for edited copies remain disabled until these effects are established.
 
 **Done when** the game loads the edited copy, shows the intended level and balance, runs the affected room correctly and retains changes after saving and reopening.
 

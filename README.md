@@ -47,6 +47,16 @@ Try `find diner`, `scan vault`, `overlay power`, `overlay staffing`, `overlay le
 
 Only supported idle, empty rooms with sufficient reference and task data are eligible. The schematic checks room widths, recorded rocks, overlap, possible merges and paths to the entrance via adjacent rooms and aligned elevators. Widths are approximate, floors use the save’s row numbers and diamonds mark recorded rocks within the displayed area. Elevators count toward the room total. If inferred room footprints overlap, only the list is available. Missing or unsupported room records can hide Layout without preventing other edits.
 
+### Preview room upgrades
+
+In **Try demo → Layout**, select **Storage** on floor 00. Choose **Upgrade**, check the estimated cost and remaining caps, then choose **Confirm upgrade** or **Cancel**. Each confirmation raises the level by one. The map, level overlay and inspector reflect the draft.
+
+![Storage upgrade confirmation showing the estimated cost and remaining caps](docs/upgrade.png)
+
+**Resources** lets you set the caps budget before upgrades. **Overview** shows what remains. **Review changes** lists the charge for each upgrade. If the budget drops below committed costs, increase it or undo an upgrade to resume verification. Layout undo and redo include the cost. **Reset layout** keeps your manual caps entry.
+
+Costs use [community price tables](docs/vault-layout.md#54--manage-upgrades). Level and caps changes are preview-only. Production, power use, timers and capacity effects remain unverified and are excluded from the simulation.
+
 ## Local history
 
 History is optional. Opening, editing, verifying and downloading alone never add a revision. The demo cannot be saved.

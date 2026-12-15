@@ -83,18 +83,37 @@ fn resource_changes(
     })
 }
 
+fn insufficient(planner: Option<layout::Planner>) -> bool {
+    planner.is_some_and(|p| p.spent() > 0 && p.balance().is_err())
+}
+
+fn display_amount(
+    kind: Resource,
+    drafts: RwSignal<Changes>,
+    planner: Option<layout::Planner>,
+) -> String {
+    if kind == Resource::Caps
+        && let Some(p) = planner.filter(|p| p.spent() > 0)
+    {
+        return p.balance().map_or_else(|_| "—".into(), |n| n.to_string());
+    }
+    drafts.with(|d| kind.normalize(&d[&kind]).unwrap_or_else(|| "—".into()))
+}
+
 fn change_count(
     people: roster::People,
     stock: inventory::Stock,
     changes: Memo<Option<Changes>>,
+    planner: Option<layout::Planner>,
 ) -> Option<usize> {
-    if !people.valid() {
+    if !people.valid() || insufficient(planner) {
         return None;
     }
     let item_count = stock.edits()?.len();
+    let layout_count = planner.map_or(0, layout::Planner::count);
     changes.with(|e| {
         e.as_ref()
-            .map(|c| c.len() + item_count + people.drafts.with(|d| d.len()))
+            .map(|c| c.len() + item_count + layout_count + people.drafts.with(|d| d.len()))
     })
 }
 
@@ -229,7 +248,7 @@ fn Workspace(
     let residents = (!save.roster().is_empty()).then(|| roster::panel(people, invalidate));
     let tab = RwSignal::new("Overview");
     let tools = layout::Tools::new();
-    let planner = layout.map(|data| layout::Planner::new(data, invalidate));
+    let planner = layout.map(|data| layout::Planner::new(data, drafts, invalidate));
     let map = planner.map(|plan| layout::panel(plan, people, tab, tools));
     let review = planner.map(|plan| plan.review());
     let population = save.roster().len();
@@ -287,13 +306,11 @@ fn Workspace(
     let snapshot=groups.into_iter().flat_map(|(_,fields)|fields.iter()).filter(|(k,_,_)|save.value(*k).is_some()).map(|&(kind,id,label)|{
         view!{<button class="metric" on:click=move |_|{play(Cue::Select);tab.set("Resources")}>
             <span class=format!("glyph {id}") aria-hidden="true">{match kind {Caps=>"₵",Power=>"ϟ",Water=>"◒",Food=>"◉",Quantum=>"✦",Stimpaks=>"+",RadAway=>"✚"}}</span>
-            <span>{label}</span><b>{move||drafts.with(|d|kind.normalize(&d[&kind]).unwrap_or_else(||"—".into()))}</b>
+            <span>{label}</span><b>{move||display_amount(kind,drafts,planner)}</b>
         </button>}
     }).collect_view();
     let changes = resource_changes(original, drafts);
-    let count = move || {
-        change_count(people, stock, changes).map(|n| n + planner.map_or(0, layout::Planner::count))
-    };
+    let count = move || change_count(people, stock, changes, planner);
     Effect::new(move |_| dirty.set(count() != Some(0) && !saved.get()));
     let prepare_edit = move |_| {
         let Some(edits) = changes.get().filter(|_| count().is_some_and(|n| n > 0)) else {
@@ -324,12 +341,13 @@ fn Workspace(
                     let current = move || drafts.with(|values| values[&kind].clone());
                     let valid = move || kind.normalize(&current());
                     let hint = format!("{id}-hint");
+                    let budget=move||kind==Caps && planner.is_some_and(|p|p.spent()>0);
                     view!{
                 <div>
-                    <label for=id>{label}</label>
+                    <label for=id>{move||if budget(){"Caps before upgrades"}else{label}}</label>
                     <input id=id inputmode=if kind.fractional(){"decimal"}else{"numeric"}
                         autocomplete="off" aria-describedby=hint.clone()
-                        aria-invalid=move ||valid().is_none().to_string()
+                        aria-invalid=move ||(valid().is_none() || (kind==Caps && insufficient(planner))).to_string()
                         prop:value=current on:input=move |ev|{
                             invalidate();
                             drafts.update(|d|{d.insert(kind,event_target_value(&ev));});
@@ -337,6 +355,7 @@ fn Workspace(
                     <div class="hint" id=hint role="status">{move ||match valid(){
                         None if kind.fractional()=>"0–999,999 · Up to 2 decimals".to_owned(),
                         None=>"Whole numbers only · 0–999,999".to_owned(),
+                        Some(_) if budget()=>planner.map(layout::Planner::summary).unwrap_or_default(),
                         Some(n) if n==start=>String::new(),
                         Some(n) if kind==Caps=>format!("{start} → {n} caps"),
                         Some(n)=>format!("{start} → {n}"),
@@ -383,7 +402,7 @@ fn Workspace(
             }}</strong>
             <p hidden=move||count()!=Some(0)>"Edits from every section will appear here."</p>
             <div class="diffs">{resource_review}{residents_review}{inventory_review}{review}</div>
-            <p role="status" hidden=move||!preview_ok.get()>"Preview verified in memory. In-game placement is unconfirmed."</p>
+            <p role="status" hidden=move||!preview_ok.get()>"Preview verified in memory. In-game layout effects are unconfirmed."</p>
             <button class="primary" on:click=prepare_edit hidden=move||link.get().is_some()
                 disabled=move ||count().is_none_or(|n|n==0)>"Verify changes"</button>
             {move ||link.get().map(|(url,bytes)| if demo{

@@ -120,6 +120,7 @@ impl Selection {
         }
     }
     fn choose(self, i: usize) {
+        self.plan.cancel();
         play(Cue::Select);
         if self.tools.target.get_untracked().is_some() {
             self.tools.target.set(Some(i))
@@ -212,7 +213,7 @@ fn minimap(data: &Layout, selection: Selection) -> impl IntoView + use<> {
             view! {<button style=place aria-label=name.clone() title=name tabindex="-1"
             disabled=move||!selection.matches.with(|m|m[i])
             aria-pressed=move||(selection.active.get()==Some(i)).to_string()
-            on:click=move |_|{selection.plan.cancel();selection.choose(i);selection.recenter.notify()}></button>}
+            on:click=move |_|{selection.choose(i);selection.recenter.notify()}></button>}
         })
         .collect_view();
     view! {<div class="mini" aria-label="Minimap" role="group" style=format!("--cols:{columns}")>{tiles}</div>}
@@ -225,13 +226,17 @@ pub fn panel(
     tools: Tools,
 ) -> impl IntoView {
     let key = window_event_listener(leptos::ev::keydown, move |ev| {
-        if ev.key() == "Escape" && plan.source.get_untracked().is_some() {
+        if ev.key() == "Escape" {
             plan.cancel()
         }
     });
     on_cleanup(move || key.remove());
     Effect::new(move || {
-        tab.track();
+        if tab.get() != "Layout" {
+            plan.cancel();
+        }
+    });
+    Effect::new(move || {
         tools.filters.track();
         tools.target.track();
         plan.cancel();
