@@ -147,6 +147,7 @@ fn Workspace(
     let original = StoredValue::new(initial.clone());
     let drafts = RwSignal::new(initial);
     let link = RwSignal::new(None::<(String, Arc<[u8]>)>);
+    let preview_ok = RwSignal::new(false);
     let error = RwSignal::new(false);
     let release = move || {
         if let Some((url, _)) = link.get_untracked() {
@@ -156,6 +157,7 @@ fn Workspace(
     on_cleanup(release);
     let saved = RwSignal::new(false);
     let invalidate = move || {
+        preview_ok.set(false);
         saved.set(false);
         release();
         link.set(None);
@@ -174,7 +176,9 @@ fn Workspace(
     let residents = (!save.roster().is_empty()).then(|| roster::panel(people, invalidate));
     let tab = RwSignal::new("Overview");
     let tools = layout::Tools::new();
-    let map = layout.map(|data| layout::panel(data, people, tab, tools));
+    let planner = layout.map(|data| layout::Planner::new(data, invalidate));
+    let map = planner.map(|plan| layout::panel(plan, people, tab, tools));
+    let review = planner.map(|plan| plan.review());
     let population = save.roster().len();
 
     let availability = [
@@ -198,7 +202,13 @@ fn Workspace(
                 tab.set(*name)
             } else {
                 tab.set("Layout");
-                tools.run(cmd);
+                if let Some(plan) = planner
+                    && matches!(cmd, "undo" | "redo")
+                {
+                    plan.history(cmd);
+                } else {
+                    tools.run(cmd);
+                }
             }
         },
     );
@@ -248,13 +258,30 @@ fn Workspace(
         </button>}
     }).collect_view();
     let changes = resource_changes(original, drafts);
-    let count = move || change_count(people, stock, changes);
+    let count = move || {
+        change_count(people, stock, changes).map(|n| n + planner.map_or(0, layout::Planner::count))
+    };
     Effect::new(move |_| dirty.set(count() != Some(0) && !saved.get()));
     let prepare_edit = move |_| {
         let Some(edits) = changes.get().filter(|_| count().is_some_and(|n| n > 0)) else {
             return;
         };
         let Some(items) = stock.edits() else { return };
+        if let Some(plan) = planner
+            && plan.count() > 0
+        {
+            let result = plan
+                .draft
+                .with(|d| save.verify_preview(&edits, &people.drafts.get(), &items, d.actions()));
+            preview_ok.set(result.is_ok());
+            error.set(result.is_err());
+            play(if result.is_ok() {
+                Cue::Verified
+            } else {
+                Cue::Error
+            });
+            return;
+        }
         match save
             .export_with_inventory(&edits, &people.drafts.get(), &items)
             .ok()
@@ -332,7 +359,7 @@ fn Workspace(
         </section>
         <aside class="review">
             <div class="review-head"><h3>"Review changes"</h3>
-                <button disabled=move||count()==Some(0) on:click=move |_|{invalidate();stock.reset();people.drafts.set(Default::default());drafts.set(original.get_value());}>"Reset all"</button>
+                <button disabled=move||count()==Some(0) on:click=move |_|{invalidate();if let Some(plan)=planner{plan.reset()}stock.reset();people.drafts.set(Default::default());drafts.set(original.get_value());}>"Reset all"</button>
             </div>
             <strong role="status">{move ||match count(){
                 None=>"Fix invalid values".to_owned(),
@@ -341,7 +368,8 @@ fn Workspace(
                 Some(v)=>format!("{v} changes"),
             }}</strong>
             <p hidden=move||count()!=Some(0)>"Edits from every section will appear here."</p>
-            <div class="diffs">{resource_review}{residents_review}{inventory_review}</div>
+            <div class="diffs">{resource_review}{residents_review}{inventory_review}{review}</div>
+            <p role="status" hidden=move||!preview_ok.get()>"Preview verified in memory. In-game placement is unconfirmed."</p>
             <button class="primary" on:click=prepare_edit hidden=move||link.get().is_some()
                 disabled=move ||count().is_none_or(|n|n==0)>"Verify changes"</button>
             {move ||link.get().map(|(url,bytes)| if demo{

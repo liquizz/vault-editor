@@ -29,7 +29,7 @@ Choose **CRT ON** in the header to turn off the scanlines, glow and blinking cur
 
 Choose **Try demo → Layout** or type `layout` after opening a supported save. Scroll or swipe to pan and use **−** and **+** to zoom. Select a room to see its floor, column, level, section count, recorded state and assigned dwellers. Choose a linked name to open the roster. **List** provides the same selection controls in floor order.
 
-![Four-floor schematic with room inspector](docs/layout.png)
+![Science lab with one open destination and two matching Storage rooms](docs/layout.png)
 
 Search for a room type or combine floor, level and occupancy filters. The map dims excluded rooms and the list shows matches only. Use the minimap under the inspector to jump to a room.
 
@@ -37,7 +37,15 @@ Search for a room type or combine floor, level and occupancy filters. The map di
 
 Try `find diner`, `scan vault`, `overlay power`, `overlay staffing`, `overlay level` and `overlay off` from any workspace tab. The `find` command accepts a partial display name or saved room type and starts a fresh search.
 
-The map is read-only. Widths are approximate, floors use the save’s row numbers and diamonds mark recorded rocks within the displayed area. Elevators count toward the room total. If inferred room footprints overlap, only the list is available. Missing or unsupported room records can hide Layout without preventing other edits.
+### Preview room moves
+
+1. In **Try demo → Layout**, select the **Science lab** on floor 02. Choose **Move**, then select **Move here** on floor 03 or a highlighted Storage room to swap. You can also drag a room or use the destination dropdown in Map or List view.
+2. Check the floor and column preview. Choose **Confirm** to update the draft, or **Cancel** or Escape to leave the layout alone. Swaps count as one change.
+3. Use **Undo** and **Redo** or type `undo` and `redo` for layout actions. Review changes lets you remove an earlier action if the remaining placements still work. **Reset layout** keeps your other edits.
+
+**Layout previews stay in memory.** Verify changes checks the combined encrypted preview and reopens it locally. Game compatibility is unconfirmed. Download and history for the edited copy are unavailable while layout changes are pending. To export your other changes, reset the layout and verify again. Closing or refreshing loses the preview.
+
+Only supported idle, empty rooms with sufficient reference and task data are eligible. The schematic checks room widths, recorded rocks, overlap, possible merges and paths to the entrance via adjacent rooms and aligned elevators. Widths are approximate, floors use the save’s row numbers and diamonds mark recorded rocks within the displayed area. Elevators count toward the room total. If inferred room footprints overlap, only the list is available. Missing or unsupported room records can hide Layout without preventing other edits.
 
 ## Local history
 

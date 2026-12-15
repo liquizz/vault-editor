@@ -1,0 +1,506 @@
+//! Reversible schematic previews. These rules do not authorize game exports.
+use crate::{Layout, Room};
+use std::collections::{BTreeSet, VecDeque};
+
+pub type Position = (u16, u16);
+type Check<T> = Result<T, &'static str>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Placement {
+    pub source: usize,
+    pub from: Position,
+    pub to: Position,
+    pub swap: Option<usize>,
+}
+
+impl Room {
+    pub fn position(&self) -> Position {
+        (self.row, self.col)
+    }
+
+    pub fn movable(&self) -> Check<()> {
+        if !matches!(
+            self.kind.as_str(),
+            "Storage"
+                | "LivingQuarters"
+                | "ScienceLab"
+                | "Medbay"
+                | "Geothermal"
+                | "Cafeteria"
+                | "WaterPlant"
+        ) {
+            return Err("Fixed or unsupported room");
+        }
+        if self.dwellers.as_deref() != Some(&[]) {
+            return Err("Occupied or missing assignments");
+        }
+        if self.busy || self.current_state_name.as_deref() != Some("Idle") {
+            return Err("Room is busy or idle status is unconfirmed");
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct LayoutDraft {
+    layout: Layout,
+    done: Vec<Placement>,
+    undone: Vec<Placement>,
+}
+
+impl LayoutDraft {
+    pub fn new(layout: Layout) -> Self {
+        Self {
+            layout,
+            done: vec![],
+            undone: vec![],
+        }
+    }
+    pub fn layout(&self) -> &Layout {
+        &self.layout
+    }
+    pub fn actions(&self) -> &[Placement] {
+        &self.done
+    }
+    pub fn can_redo(&self) -> bool {
+        !self.undone.is_empty()
+    }
+
+    pub fn eligible(&self, index: usize) -> Check<()> {
+        if self.layout.overlap || !self.layout.obstacles_known {
+            return Err("Unresolved footprints or obstacles");
+        }
+        self.layout
+            .rooms
+            .get(index)
+            .ok_or("Unknown room")?
+            .movable()
+    }
+
+    fn swap_partner(&self, source: usize, i: usize) -> Check<Option<usize>> {
+        if i == source {
+            return Err("Choose a different location");
+        }
+        let other = &self.layout.rooms[i];
+        other.movable()?;
+        if self.layout.rooms[source].span() != other.span() {
+            return Err("Swaps require equal widths");
+        }
+        Ok(Some(i))
+    }
+
+    fn destination(&self, source: usize, to: Position) -> Check<Option<usize>> {
+        let room = &self.layout.rooms[source];
+        let (row, col) = to;
+        let end = col.checked_add(room.span()).ok_or("Outside vault")?;
+        if row >= self.layout.floors || end > self.layout.columns || (row == 0 && col < 3) {
+            return Err("Outside vault");
+        }
+        if self
+            .layout
+            .rocks
+            .iter()
+            .any(|r| r.r == row && (col..end).contains(&r.c))
+        {
+            return Err("Rock blocks this footprint");
+        }
+        let mut aligned = false;
+        for (i, other) in self
+            .layout
+            .rooms
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r.row == row)
+        {
+            if other.position() == to {
+                return self.swap_partner(source, i);
+            }
+            let right = other.col + other.span();
+            if col < right && other.col < end {
+                return Err("Room footprints overlap");
+            }
+            aligned |= i != source && (right == col || end == other.col);
+        }
+        aligned
+            .then_some(None)
+            .ok_or("Must touch a room or elevator")
+    }
+
+    pub fn preview(&self, source: usize, to: Position) -> Check<Placement> {
+        self.eligible(source)?;
+        let swap = self.destination(source, to)?;
+        let step = Placement {
+            source,
+            from: self.layout.rooms[source].position(),
+            to,
+            swap,
+        };
+        validate(&self.layout, step)?;
+        Ok(step)
+    }
+
+    // Only edges touching another room or elevator can be connected.
+    pub fn destinations(&self, source: usize) -> Vec<Placement> {
+        if self.eligible(source).is_err() {
+            return vec![];
+        }
+        let width = self.layout.rooms[source].span();
+        let mut anchors = BTreeSet::new();
+        for r in &self.layout.rooms {
+            anchors.insert(r.position());
+            anchors.insert((r.row, r.col + r.span()));
+            if let Some(col) = r.col.checked_sub(width) {
+                anchors.insert((r.row, col));
+            }
+        }
+        anchors
+            .into_iter()
+            .filter_map(|pos| self.preview(source, pos).ok())
+            .collect()
+    }
+
+    fn apply(&mut self, step: Placement) -> Check<()> {
+        if self.preview(step.source, step.to)? != step {
+            return Err("Layout changed. Select the destination again.");
+        }
+        self.set(step, false);
+        self.done.push(step);
+        Ok(())
+    }
+    fn set(&mut self, step: Placement, reverse: bool) {
+        let (from, to) = if reverse {
+            (step.to, step.from)
+        } else {
+            (step.from, step.to)
+        };
+        let source = &mut self.layout.rooms[step.source];
+        (source.row, source.col) = to;
+        if let Some(i) = step.swap {
+            let other = &mut self.layout.rooms[i];
+            (other.row, other.col) = from;
+        }
+    }
+    pub fn commit(&mut self, step: Placement) -> Check<()> {
+        self.apply(step)?;
+        self.undone.clear();
+        Ok(())
+    }
+    pub fn undo(&mut self) -> Check<()> {
+        let step = self.done.pop().ok_or("Nothing to undo")?;
+        self.set(step, true);
+        self.undone.push(step);
+        Ok(())
+    }
+    pub fn redo(&mut self) -> Check<()> {
+        let step = *self.undone.last().ok_or("Nothing to redo")?;
+        self.apply(step)?;
+        self.undone.pop();
+        Ok(())
+    }
+    pub fn remove(&mut self, index: usize) -> Check<()> {
+        if index >= self.done.len() {
+            return Err("Unknown layout change");
+        }
+        if index + 1 == self.done.len() {
+            return self.undo();
+        }
+        let mut next = self.clone();
+        let retained = next.done.split_off(index);
+        for &step in retained.iter().rev() {
+            next.set(step, true)
+        }
+        for step in retained.into_iter().skip(1) {
+            next.apply(step)
+                .map_err(|_| "A later placement depends on this change. Undo it first.")?;
+        }
+        next.undone.clear();
+        *self = next;
+        Ok(())
+    }
+    pub fn reset(&mut self) {
+        while let Some(step) = self.done.pop() {
+            self.set(step, true)
+        }
+        self.undone.clear();
+    }
+}
+
+fn proposed(room: &Room, i: usize, step: Placement) -> Position {
+    if i == step.source {
+        step.to
+    } else if step.swap == Some(i) {
+        step.from
+    } else {
+        room.position()
+    }
+}
+
+// Build neighbor links on the final footprint, including the vacated source.
+// Only aligned elevator pairs connect floors.
+fn validate(layout: &Layout, step: Placement) -> Check<()> {
+    let width = usize::from(layout.columns);
+    let mut cells = vec![None; width * usize::from(layout.floors)];
+    let mut start = None;
+    for (i, room) in layout.rooms.iter().enumerate() {
+        let (row, col) = proposed(room, i, step);
+        let offset = usize::from(row) * width + usize::from(col);
+        if room.kind == "Entrance" && start.replace(offset).is_some() {
+            return Err("Ambiguous entrance");
+        }
+        for cell in &mut cells[offset..offset + usize::from(room.span())] {
+            if cell.replace(i).is_some() {
+                return Err("Room footprints overlap");
+            }
+        }
+    }
+    if layout
+        .rocks
+        .iter()
+        .any(|r| cells[usize::from(r.r) * width + usize::from(r.c)].is_some())
+    {
+        return Err("Rock overlaps a room");
+    }
+    let entry = start.ok_or("Missing entrance")?;
+    check_merges(layout, &cells, width, step)?;
+    connected(layout, &cells, width, entry)
+}
+
+fn check_merges(
+    layout: &Layout,
+    cells: &[Option<usize>],
+    width: usize,
+    step: Placement,
+) -> Check<()> {
+    for row in cells.chunks(width) {
+        for pair in row.windows(2) {
+            let [Some(a), Some(b)] = pair else { continue };
+            if a == b
+                || ![*a, *b]
+                    .iter()
+                    .any(|&i| i == step.source || Some(i) == step.swap)
+            {
+                continue;
+            }
+            let (left, right) = (&layout.rooms[*a], &layout.rooms[*b]);
+            if left.kind == right.kind && left.level == right.level {
+                return Err("Possible automatic merge");
+            }
+        }
+    }
+    Ok(())
+}
+
+fn shaft_neighbors<'a>(
+    layout: &'a Layout,
+    cells: &'a [Option<usize>],
+    width: usize,
+    i: usize,
+) -> impl Iterator<Item = usize> + 'a {
+    let elevator = move |j: usize| {
+        cells
+            .get(j)
+            .copied()
+            .flatten()
+            .is_some_and(|r| layout.rooms[r].kind == "Elevator")
+    };
+    [i.checked_sub(width), Some(i + width)]
+        .into_iter()
+        .flatten()
+        .filter(move |&j| elevator(i) && elevator(j))
+}
+
+fn connected(layout: &Layout, cells: &[Option<usize>], width: usize, entry: usize) -> Check<()> {
+    let mut queue = VecDeque::from([entry]);
+    let mut seen = vec![false; cells.len()];
+    while let Some(i) = queue.pop_front() {
+        if seen[i] || cells[i].is_none() {
+            continue;
+        }
+        seen[i] = true;
+        if i % width > 0 {
+            queue.push_back(i - 1)
+        }
+        if i % width + 1 < width {
+            queue.push_back(i + 1)
+        }
+        queue.extend(shaft_neighbors(layout, cells, width, i));
+    }
+    if cells
+        .iter()
+        .zip(seen)
+        .any(|(room, visited)| room.is_some() && !visited)
+    {
+        return Err("This would disconnect a room or shaft");
+    }
+    Ok(())
+}
+
+impl LayoutDraft {
+    pub(crate) fn same_positions(&self, actual: &Layout) -> bool {
+        let positions = |layout: &Layout| {
+            layout
+                .rooms
+                .iter()
+                .map(|r| (r.id, r.position()))
+                .collect::<BTreeSet<_>>()
+        };
+        positions(&self.layout) == positions(actual)
+    }
+}
+
+impl crate::Save {
+    pub(crate) fn layout_edits(
+        &self,
+        actions: &[Placement],
+        edits: &mut Vec<(std::ops::Range<usize>, String)>,
+    ) -> Result<LayoutDraft, crate::Error> {
+        use crate::{Error::Verification, object::Object};
+        let original = self.layout().ok_or(Verification)?;
+        let mut plan = LayoutDraft::new(original.clone());
+        for &step in actions {
+            plan.commit(step).map_err(|_| Verification)?
+        }
+        let records = serde_json::from_slice::<Object>(&self.plain)
+            .ok()
+            .and_then(|r| r.child("vault"))
+            .and_then(|v| v.array("rooms"))
+            .ok_or(Verification)?;
+        let mut by_id = std::collections::BTreeMap::new();
+        for record in records {
+            let obj: Object = serde_json::from_str(record.get()).map_err(|_| Verification)?;
+            let id: u32 = serde_json::from_str(obj.raw("deserializeID").ok_or(Verification)?)
+                .map_err(|_| Verification)?;
+            by_id.insert(id, obj);
+        }
+        for (old, new) in original.rooms.iter().zip(&plan.layout.rooms) {
+            if old.position() == new.position() {
+                continue;
+            }
+            let obj = by_id.get(&old.id).ok_or(Verification)?;
+            for (field, value) in [("row", new.row), ("col", new.col)] {
+                let token = obj.raw(field).ok_or(Verification)?;
+                let start = token.as_ptr() as usize - self.plain.as_ptr() as usize;
+                edits.push((start..start + token.len(), value.to_string()));
+            }
+        }
+        Ok(plan)
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn demo() -> LayoutDraft {
+        LayoutDraft::new(
+            crate::Save::open(include_bytes!("../tests/demo.b64"))
+                .unwrap()
+                .layout()
+                .unwrap(),
+        )
+    }
+    fn at(d: &LayoutDraft, pos: Position) -> usize {
+        d.layout
+            .rooms
+            .iter()
+            .position(|r| r.position() == pos)
+            .unwrap()
+    }
+
+    #[test]
+    fn encrypted_preview_preserves_unrelated_data() {
+        let save = crate::Save::open(include_bytes!("../tests/demo.b64")).unwrap();
+        let mut d = demo();
+        let lab = at(&d, (2, 10));
+        d.commit(d.preview(lab, (3, 3)).unwrap()).unwrap();
+        d.commit(d.preview(lab, (3, 19)).unwrap()).unwrap();
+        let changes = [(crate::Resource::Caps, "42".to_owned())]
+            .into_iter()
+            .collect();
+        let copy = save
+            .build_copy(
+                &changes,
+                &Default::default(),
+                &Default::default(),
+                d.actions(),
+            )
+            .unwrap();
+        let reopened = crate::Save::open(&copy.file).unwrap();
+        let mut expected: serde_json::Value = serde_json::from_slice(&save.plain).unwrap();
+        expected["vault"]["storage"]["resources"]["Nuka"] = 42.into();
+        let rooms = &mut expected["vault"]["rooms"];
+        rooms[7]["row"] = 3.into();
+        rooms[7]["col"] = 19.into();
+        rooms[9]["col"] = 3.into();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&reopened.plain).unwrap(),
+            expected
+        );
+        assert_eq!(
+            save.export(None).unwrap().file,
+            include_bytes!("../tests/demo.b64")
+        );
+    }
+
+    #[test]
+    fn moves_swaps_and_history() {
+        let mut d = demo();
+        let lab = at(&d, (2, 10));
+        let storage = at(&d, (3, 19));
+        let first = d.preview(lab, (3, 3)).unwrap();
+        assert_eq!(first.swap, None);
+        d.commit(first).unwrap();
+        let second = d.preview(lab, (3, 19)).unwrap();
+        assert_eq!(second.swap, Some(storage));
+        d.commit(second).unwrap();
+        assert_eq!(at(&d, (3, 3)), storage);
+        assert!(d.remove(0).is_err());
+        assert_eq!(d.actions(), [first, second]);
+        d.undo().unwrap();
+        assert_eq!(at(&d, (3, 3)), lab);
+        d.redo().unwrap();
+        assert_eq!(at(&d, (3, 19)), lab);
+        d.undo().unwrap();
+        d.commit(d.preview(lab, (2, 10)).unwrap()).unwrap();
+        assert!(!d.can_redo());
+        d.reset();
+        assert_eq!(at(&d, (2, 10)), lab);
+        assert_eq!(at(&d, (3, 19)), storage);
+        assert!(d.actions().is_empty());
+    }
+    #[test]
+    fn blocks_unsafe_placements() {
+        let mut d = demo();
+        let lab = at(&d, (2, 10));
+        for pos in [(0, 3), (0, 9), (1, 0)] {
+            assert!(d.eligible(at(&d, pos)).is_err())
+        }
+        for pos in [
+            (0, 0),
+            (2, 19),
+            (0, 10),
+            (1, 19),
+            (3, 8),
+            (3, 25),
+            (4, 3),
+            (0, u16::MAX),
+        ] {
+            assert!(d.preview(lab, pos).is_err(), "{pos:?}");
+        }
+        let step = d.preview(lab, (3, 3)).unwrap();
+        d.layout.rooms[lab].busy = true;
+        assert!(d.commit(step).is_err());
+        assert!(d.actions().is_empty());
+        d.layout.rooms[lab].busy = false;
+        d.layout.rocks.clear();
+        // An isolated room on the far left remains unreachable even with a valid destination.
+        let mut isolated = d.layout.rooms[lab].clone();
+        isolated.col = 0;
+        isolated.row = 3;
+        isolated.merge_level = 1;
+        isolated.kind = "Storage".into();
+        d.layout.rooms.push(isolated);
+        assert!(d.preview(lab, (0, 19)).unwrap_err().contains("disconnect"));
+        let last = d.layout.rooms.last_mut().unwrap();
+        last.kind = "ScienceLab".into();
+        assert!(d.preview(lab, (3, 3)).unwrap_err().contains("merge"));
+    }
+}

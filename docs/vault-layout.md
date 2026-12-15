@@ -48,10 +48,14 @@ Select a room, choose **Move**, then select a highlighted destination. Show a gh
 
 ### 5.3 · Move, swap and undo
 
-- [ ] Start with idle, empty rooms of verified types. Lock the entrance, elevators, special records, active tasks, unresolved references and occupied rooms. Preserve room IDs, array order, levels and merge sizes.
-- [ ] In Rust, validate the entire proposed layout for bounds, overlap, obstacles, supported alignment, entrance reachability and elevator connections. Reject moves that could trigger an unverified automatic merge. Recheck the source gap as well as the destination.
-- [ ] Deliver single moves to open space first. Then allow equal-footprint swaps as one atomic action so crowded vaults can be reorganized. A failed operation leaves the draft unchanged.
-- [ ] Show source and destination in Review changes. Record each move or swap as one action. Support Undo and Redo from the toolbar and terminal. Revalidate dependent edits on replay, explain conflicts and clear redo after a new edit. Reset all restores the imported layout.
+- [x] Start with idle, empty rooms of supported preview types. Lock the entrance, elevators, special records, active tasks, unresolved references and occupied rooms. Preserve room IDs, array order, levels and merge sizes.
+- [x] In Rust, validate the entire proposed layout for bounds, overlap, obstacles, supported alignment, entrance reachability and elevator connections. Reject moves that could trigger an unverified automatic merge. Recheck the source gap as well as the destination.
+- [x] Deliver single moves to open space first. Then allow equal-footprint swaps as one atomic action so crowded vaults can be reorganized. A failed operation leaves the draft unchanged.
+- [x] Show source and destination in Review changes. Record each move or swap as one action. Support Undo and Redo from the toolbar and terminal. Revalidate dependent edits on replay, explain conflicts and clear redo after a new edit. Reset all restores the imported layout.
+
+**Preview status** — The browser checks a combined draft in memory and discards the encrypted bytes. Rust tests reopen a synthetic move and swap with a caps edit and compare the entire JSON document. The schematic limits moves to the existing footprint bounds, requires a neighboring room or elevator, and treats each recorded rock as one blocked column. Each room section spans three columns and an elevator spans one. These are preview assumptions.
+
+- [ ] Compare geometry and changes against matching game saves and screenshots. Test a move and a swap in a disposable profile before enabling layout downloads and history for a verified format.
 
 **Done when** legal moves and swaps survive export, reimport and a disposable game reload. Test a blocked destination, a disconnected floor, a conflicting undo, redo after a swap, branching after undo and a canceled move.
 

@@ -1,3 +1,5 @@
+mod planner;
+pub use planner::Planner;
 mod tools;
 pub use tools::{COMMANDS, Tools};
 
@@ -76,6 +78,7 @@ fn inspector(room: &Room, people: People, tab: RwSignal<&'static str>) -> impl I
 
 #[derive(Clone, Copy)]
 struct Selection {
+    plan: Planner,
     rooms: StoredValue<Vec<Room>>,
     tools: Tools,
     index: RwSignal<usize>,
@@ -85,8 +88,8 @@ struct Selection {
 }
 
 impl Selection {
-    fn new(tools: Tools, rooms: StoredValue<Vec<Room>>) -> Self {
-        let index = RwSignal::new(0usize);
+    fn new(tools: Tools, rooms: StoredValue<Vec<Room>>, plan: Planner) -> Self {
+        let index = plan.index;
         let matches = Memo::new(move |_| {
             let filter = tools.filters.get();
             let inspect = tools.target.get().is_some();
@@ -107,6 +110,7 @@ impl Selection {
             })
         });
         Self {
+            plan,
             rooms,
             tools,
             index,
@@ -140,12 +144,18 @@ fn tile(room: &Room, index: usize, selection: Selection) -> impl IntoView + use<
             .rooms
             .with_value(|rooms| selection.tools.overlay.get().reading(&rooms[index]))
     });
-    let excluded = move || !selection.matches.with(|m| m[index]);
+    let plan = selection.plan;
+    let draggable = plan.draft.with_untracked(|d| d.eligible(index).is_ok());
+    let pos = room.position();
+    let excluded = move || !selection.matches.with(|m| m[index]) && plan.source.get().is_none();
     view! {
         <button class="chamber" class:shaft=room.kind=="Elevator" style=place
             class:excluded=excluded disabled=excluded data-tone=move||reading.with(|v|v.0)
             aria-label=move||format!("{title} · {}",reading.with(|v|v.1.clone())) aria-pressed=move||(selection.active.get()==Some(index)).to_string()
-            on:click=move |_|selection.choose(index)>
+            draggable=draggable.to_string()
+            on:dragstart=move |ev|if draggable{plan.start(index)}else{ev.prevent_default()}
+            on:drop=move|ev|{ev.prevent_default();plan.propose(pos)}
+            on:click=move |_|if plan.source.get_untracked().is_some(){plan.propose(pos)}else{selection.choose(index)}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d=symbol(&room.kind)/></svg>
             <b>{name}</b><span>{position}</span><em>{move||reading.with(|v|v.1.clone())}</em>
         </button>
@@ -202,26 +212,51 @@ fn minimap(data: &Layout, selection: Selection) -> impl IntoView + use<> {
             view! {<button style=place aria-label=name.clone() title=name tabindex="-1"
             disabled=move||!selection.matches.with(|m|m[i])
             aria-pressed=move||(selection.active.get()==Some(i)).to_string()
-            on:click=move |_|{selection.choose(i);selection.recenter.notify()}></button>}
+            on:click=move |_|{selection.plan.cancel();selection.choose(i);selection.recenter.notify()}></button>}
         })
         .collect_view();
     view! {<div class="mini" aria-label="Minimap" role="group" style=format!("--cols:{columns}")>{tiles}</div>}
 }
 
 pub fn panel(
+    plan: Planner,
+    people: People,
+    tab: RwSignal<&'static str>,
+    tools: Tools,
+) -> impl IntoView {
+    let key = window_event_listener(leptos::ev::keydown, move |ev| {
+        if ev.key() == "Escape" && plan.source.get_untracked().is_some() {
+            plan.cancel()
+        }
+    });
+    on_cleanup(move || key.remove());
+    Effect::new(move || {
+        tab.track();
+        tools.filters.track();
+        tools.target.track();
+        plan.cancel();
+    });
+    move || {
+        plan.draft
+            .with(|d| render(d.layout().clone(), people, tab, tools, plan))
+    }
+}
+
+fn render(
     data: Layout,
     people: People,
     tab: RwSignal<&'static str>,
     tools: Tools,
+    plan: Planner,
 ) -> impl IntoView + use<> {
     let rooms = StoredValue::new(data.rooms.clone());
-    let selection = Selection::new(tools, rooms);
+    let selection = Selection::new(tools, rooms, plan);
     let count = Memo::new(move |_| selection.matches.with(|m| m.iter().filter(|v| **v).count()));
     let controls = tools.controls(&data.rooms, count);
     let report = diagnostics(&data, people, selection);
     let mini = (!data.overlap).then(|| minimap(&data, selection));
-    let list = RwSignal::new(data.overlap);
-    let scale = RwSignal::new(1usize);
+    let list = plan.list;
+    let scale = plan.scale;
     let columns = data.columns;
     let summary = format!("{} floors / {} rooms", data.floors, data.rooms.len());
     let floors=(0..data.floors).map(|row|view!{
@@ -230,10 +265,10 @@ pub fn panel(
     let rocks=data.rocks.iter().map(|rock|view!{
         <span class="rock" title="Rock" style=format!("grid-area:{} / {}",rock.r+1,rock.c+2)>"◆"</span>
     }).collect_view();
-    let tiles = data
-        .rooms
-        .iter()
-        .enumerate()
+    let mut order: Vec<_> = data.rooms.iter().enumerate().collect();
+    order.sort_by_key(|(_, room)| room.position());
+    let tiles = order
+        .into_iter()
         .map(|(i, r)| tile(r, i, selection))
         .collect_view();
     let details = move || {
@@ -246,6 +281,10 @@ pub fn panel(
     let viewport = NodeRef::<leptos::html::Div>::new();
     let center = move || {
         request_animation_frame(move || {
+            // Undo can replace the panel before this animation frame runs.
+            if viewport.is_disposed() {
+                return;
+            }
             let Some(el) = viewport.get() else { return };
             let Ok(Some(active)) = el.query_selector("[aria-pressed=true]") else {
                 return;
@@ -292,14 +331,18 @@ pub fn panel(
         {controls}{report}
         <p hidden=move||count.get()!=0>"No matching rooms. Change the filters or choose Clear."</p>
         {data.overlap.then_some(view!{<p>"Room footprints overlap in this schematic. List view only."</p>})}
+        {planner::toolbar(selection)}
         <div class="blueprint" hidden=move||count.get()==0>
             <div class="viewport" node_ref=viewport tabindex="0" role="region" aria-label="Vault rooms">
-                <div class="floors" class:layered=move||tools.overlay.get()!=tools::Overlay::Off class:listing=move||listing() class:compact=move||scale.get()==0 style=sizing>
-                    {floors}{rocks}{tiles}
+                <div class="floors" on:click=move|ev|plan.blank(&ev)
+                    on:dragover=move|ev|if plan.source.get_untracked().is_some(){ev.prevent_default()}
+                    on:drop=move|ev|{ev.prevent_default();plan.blank(&ev)}
+                    class:layered=move||tools.overlay.get()!=tools::Overlay::Off class:listing=move||listing() class:compact=move||scale.get()==0 style=sizing>
+                    {floors}{rocks}{tiles}{planner::targets(plan)}
                 </div>
             </div>
             <section class="inspector" aria-label="Room inspector"><div aria-live="polite">{details}</div>{mini}</section>
         </div>
-        <p class="note">"Read-only · Approximate widths · ◆ Rock · Select a room to inspect it."</p>
+        <p class="note">"Preview only · Layout changes cannot be downloaded yet · ◆ Rock"</p>
     }
 }

@@ -103,6 +103,31 @@ async function check(engine) {
         .evaluate((el) => el.scrollWidth <= el.clientWidth),
     );
     await page.getByText("No changes", { exact: true }).waitFor();
+    await page.locator("nav").getByText("Resources").tap();
+    await page.locator("#caps").fill("101");
+    await page.getByText("Verify changes").tap();
+    const edited = page.getByText(/Download edited copy/);
+    await edited.waitFor();
+    await layout.tap();
+    await tools.getByText("List").tap();
+    await page.getByRole("button", { name: /^Science lab · Floor/ }).tap();
+    const planner = page.locator(".planner");
+    await planner.getByText("Move", { exact: true }).tap();
+    const picker = planner.getByLabel("Move or swap destination");
+    await picker.selectOption({
+      label: "Move Science lab · F02 C10 → F03 C03",
+    });
+    await planner.getByText("Confirm").tap();
+    await page.getByText("2 changes", { exact: true }).waitFor();
+    assert.equal(await edited.count(), 0);
+    await page.getByText("Verify changes").tap();
+    await page.getByText(/Preview verified in memory/).waitFor();
+    assert.equal(await edited.count(), 0);
+    await planner.getByText("Reset layout").tap();
+    await page.getByText("1 change", { exact: true }).waitFor();
+    await page.getByText("Verify changes").tap();
+    await edited.waitFor();
+    await page.getByText("Reset all").tap();
     const original = page.waitForEvent("download");
     await page.locator("a.original").tap();
     assert.deepEqual(fs.readFileSync(await (await original).path()), sample);

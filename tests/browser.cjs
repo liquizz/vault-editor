@@ -6,7 +6,8 @@ const { chromium } = require("playwright"),
   try {
     const p = await browser.newPage({ viewport: { width: 375, height: 740 } });
     p.setDefaultTimeout(5000);
-    p.on("pageerror", console.error);
+    const pageErrors = [];
+    p.on("pageerror", (error) => pageErrors.push(error.message));
     // Observe real playback while leaving Web Audio connected to the destination.
     await p.addInitScript(() => {
       window.cues = [];
@@ -134,6 +135,7 @@ const { chromium } = require("playwright"),
         assert.deepEqual(await mapPosition(), position);
       }
     }
+    await require("./placement.cjs")(p, command);
     await line.fill("scan");
     assert.equal(await suffix.textContent(), " vault");
     await command("find quarters");
@@ -503,6 +505,7 @@ const { chromium } = require("playwright"),
         () => new Set(window.cues.map((n) => n.buffer.duration)).size >= 7,
       ),
     );
+    assert.deepEqual(pageErrors, []);
     console.log("Inventory and audio workflows passed");
   } finally {
     await browser.close();

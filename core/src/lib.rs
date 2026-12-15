@@ -4,6 +4,7 @@ mod dwellers;
 mod inventory;
 mod object;
 pub use inventory::{InventoryChanges, Item, MAX_QUANTITY};
+mod placement;
 mod resources;
 mod rooms;
 use aes::{
@@ -12,6 +13,7 @@ use aes::{
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 pub use dwellers::{Attribute, Dweller, DwellerChanges, Roster, SPECIAL};
+pub use placement::{LayoutDraft, Placement, Position};
 pub use resources::{Changes, Resource};
 pub use rooms::{Layout, Rock, Room};
 pub const MAX_CAPS: u32 = 999_999;
@@ -150,7 +152,34 @@ impl Save {
         people: &DwellerChanges,
         stock: &InventoryChanges,
     ) -> Result<CopyResult, Error> {
+        self.build_copy(changes, people, stock, &[])
+    }
+
+    /// Check a combined preview in memory. Keep layout bytes private until
+    /// the schematic is verified against the game.
+    pub fn verify_preview(
+        &self,
+        changes: &Changes,
+        people: &DwellerChanges,
+        stock: &InventoryChanges,
+        actions: &[Placement],
+    ) -> Result<(), Error> {
+        self.build_copy(changes, people, stock, actions).map(|_| ())
+    }
+
+    fn build_copy(
+        &self,
+        changes: &Changes,
+        people: &DwellerChanges,
+        stock: &InventoryChanges,
+        actions: &[Placement],
+    ) -> Result<CopyResult, Error> {
         let mut edits = Vec::new();
+        let layout = if actions.is_empty() {
+            None
+        } else {
+            Some(self.layout_edits(actions, &mut edits)?)
+        };
         if !stock.is_empty() {
             edits.push(
                 self.inventory
@@ -192,6 +221,12 @@ impl Save {
         }
         if decrypt(&file, &key)? != plain {
             return Err(Error::Verification);
+        }
+        if let Some(expected) = layout {
+            let decoded = Save::open(&file)?.layout().ok_or(Error::Verification)?;
+            if !expected.same_positions(&decoded) {
+                return Err(Error::Verification);
+            }
         }
         Ok(CopyResult {
             file,

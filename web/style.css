@@ -547,6 +547,7 @@ select {
   padding: 11px;
 }
 .filters select,
+.destinations select,
 .room-filters select {
   appearance: none;
   cursor: pointer;
@@ -556,11 +557,13 @@ select {
   background-position: right 13px center;
 }
 .filters select:hover,
+.destinations select:hover,
 .room-filters select:hover {
   border-color: var(--green);
 }
 @media (forced-colors: active) {
   .filters select,
+  .destinations select,
   .room-filters select {
     appearance: auto;
     background-image: none;
@@ -1127,6 +1130,7 @@ a.primary:hover,
 }
 .floor-no,
 .rock {
+  pointer-events: none;
   align-content: center;
   text-align: center;
   color: var(--muted);
@@ -1474,5 +1478,99 @@ a.primary:hover,
     padding-inline: 3px;
     min-width: 32px;
     font-size: 17px;
+  }
+}
+
+.planner {
+  padding: 10px 12px;
+  margin: 0 0 14px;
+  background: var(--row);
+  border-left: 2px solid var(--green);
+}
+.plan-row,
+.destinations {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.plan-row small {
+  margin-right: auto;
+}
+.planner button {
+  font-size: 20px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+}
+.plan-status {
+  color: var(--muted);
+  font-size: 14px;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+
+.destinations select {
+  flex: 1 1 270px;
+  font-size: 14px;
+}
+.chamber[draggable="true"] {
+  cursor: grab;
+}
+.landing-zone {
+  position: relative;
+  margin: 2px;
+  min-width: 0;
+  border: 2px dashed var(--green);
+  background: repeating-linear-gradient(
+    135deg,
+    #0d391bea 0 6px,
+    #07270ff5 6px 12px
+  );
+  padding: 2px;
+  font-size: 20px;
+}
+.landing-zone:enabled:hover,
+.landing-zone.proposed {
+  background: var(--bright);
+  color: var(--ink);
+  border-style: solid;
+  text-shadow: none;
+}
+.listing .landing-zone {
+  display: none;
+}
+@media (max-width: 720px) {
+  .plan-row,
+  .destinations {
+    min-height: 94px;
+  }
+  .plan-status {
+    min-height: 3.1em;
+  }
+  .plan-row small {
+    width: 100%;
+  }
+  .planner button {
+    padding: 8px 5px;
+    flex: auto;
+    font-size: 18px;
+  }
+  .destinations select {
+    flex-basis: 100%;
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 420px) {
+  .plan-status {
+    min-height: 4.65em;
+  }
+  .plan-row button {
+    font-size: 16px;
+    padding-inline: 3px;
+  }
+  .plan-row {
+    gap: 3px;
   }
 }

@@ -94,7 +94,7 @@ demo = {"vault": {"storage": {"resources": dict(Nuka=12540, Food=328, Water=240,
         "inventory": {"items": [toy]*4 + [outfit]*2 + [stock_item("DeskFan")]*3
                        + [stock_item("Globe"), unique]}},
         "dwellers": {"dwellers": demo_people}}
-demo["vault"]["rocks"] = [{"r": 3, "c": 5}, {"r": 2, "c": 21}]
+demo["vault"]["rocks"] = [{"r": 3, "c": 2}, {"r": 2, "c": 21}]
 rooms = demo["vault"]["rooms"] = []
 for row, col, kind, size, level, assigned in [
     (0, 3, "Entrance", 2, 1, [1]),
@@ -109,7 +109,7 @@ for row, col, kind, size, level, assigned in [
     (3, 19, "Storage", 2, 2, []),
 ] + [(floor, shaft, "Elevator", 1, 1, []) for floor in range(4) for shaft in [9, 25]]:
     rooms.append(dict(deserializeID=len(rooms)+1, type=kind, row=row, col=col,
-                      mergeLevel=size, level=level, dwellers=assigned,
+                      mergeLevel=size, level=level, dwellers=assigned, rushTask=-1, mrHandyList=[], deadDwellers=[],
                       currentStateName="Working" if assigned else "Idle"))
     if kind != "ScienceLab":
         rooms[-1]["power"] = (row, col) != (3, 19)

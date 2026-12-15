@@ -10,6 +10,8 @@ pub const COMMANDS: &[&str] = &[
     "overlay power",
     "overlay level",
     "overlay off",
+    "undo",
+    "redo",
 ];
 
 #[derive(Clone, Default, PartialEq)]

@@ -20,6 +20,8 @@ pub struct Room {
     #[serde(default, deserialize_with = "recorded_power")]
     pub power: Option<bool>,
     pub dwellers: Option<Vec<u32>>,
+    #[serde(skip)]
+    pub(crate) busy: bool,
 }
 
 fn recorded_power<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Option<bool>, D::Error> {
@@ -29,7 +31,7 @@ fn recorded_power<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Option<b
 }
 
 impl Room {
-    // Schematic based on observed column spacing. Never use for placement validation.
+    // Schematic only. Game geometry is unverified.
     pub fn span(&self) -> u16 {
         if self.kind == "Elevator" {
             1
@@ -52,6 +54,7 @@ pub struct Layout {
     pub columns: u16,
     pub floors: u16,
     pub overlap: bool,
+    pub(crate) obstacles_known: bool,
 }
 
 impl Layout {
@@ -121,7 +124,13 @@ impl Room {
 }
 
 fn read_room(raw: &serde_json::value::RawValue) -> Option<Room> {
-    let room: Room = serde_json::from_str(raw.get()).ok()?;
+    let mut room: Room = serde_json::from_str(raw.get()).ok()?;
+    let fields: Object = serde_json::from_str(raw.get()).ok()?;
+    room.busy = fields.number("rushTask") != Some(-1.0)
+        || ["mrHandyList", "deadDwellers"]
+            .iter()
+            .any(|key| fields.array(key).is_none_or(|ids| !ids.is_empty()))
+        || fields.raw("broken").is_some_and(|v| v != "false");
     (room.row < LIMIT
         && room.col < LIMIT
         && (1..=3).contains(&room.merge_level)
@@ -131,10 +140,21 @@ fn read_room(raw: &serde_json::value::RawValue) -> Option<Room> {
     .then_some(room)
 }
 
+fn references(root: &Object) -> Option<BTreeSet<u32>> {
+    let mut ids = BTreeSet::new();
+    for raw in root.child("dwellers")?.array("dwellers")? {
+        let person: Object = serde_json::from_str(raw.get()).ok()?;
+        let id: i64 = serde_json::from_str(person.raw("savedRoom")?).ok()?;
+        if id >= 0 {
+            ids.insert(u32::try_from(id).ok()?);
+        }
+    }
+    Some(ids)
+}
+
 pub(crate) fn locate(plain: &[u8]) -> Option<Layout> {
-    let vault = serde_json::from_slice::<Object>(plain)
-        .ok()?
-        .child("vault")?;
+    let root = serde_json::from_slice::<Object>(plain).ok()?;
+    let vault = root.child("vault")?;
     let records = vault.array("rooms")?;
     if records.len() > 1024 {
         return None;
@@ -147,6 +167,10 @@ pub(crate) fn locate(plain: &[u8]) -> Option<Layout> {
     if !rooms.iter().all(|room| ids.insert(room.id)) {
         return None;
     }
+    let saved = references(&root);
+    for room in &mut rooms {
+        room.busy |= saved.as_ref().is_none_or(|ids| ids.contains(&room.id));
+    }
     rooms.retain(|room| room.kind != "FakeWasteland");
     rooms.sort_by_key(|room| (room.row, room.col));
     let floors = rooms.last()?.row + 1;
@@ -157,7 +181,12 @@ pub(crate) fn locate(plain: &[u8]) -> Option<Layout> {
     });
     let rocks = vault
         .raw("rocks")
-        .and_then(|raw| serde_json::from_str::<Vec<Rock>>(raw).ok())
+        .and_then(|raw| serde_json::from_str::<Vec<Rock>>(raw).ok());
+    let obstacles_known = rocks.as_ref().is_some_and(|r| r.len() <= 1024)
+        && vault
+            .raw("ultracite")
+            .is_none_or(|_| vault.array("ultracite").is_some_and(|v| v.is_empty()));
+    let rocks = rocks
         .unwrap_or_default()
         .into_iter()
         .filter(|rock| rock.r < floors && rock.c < columns)
@@ -169,6 +198,7 @@ pub(crate) fn locate(plain: &[u8]) -> Option<Layout> {
         columns,
         floors,
         overlap,
+        obstacles_known,
     })
 }
 
