@@ -71,6 +71,14 @@ Caps are a proposed first field. The old code identifies no editable fields.
 
 - [ ] Add resource or dweller edits individually once each has a confirmed schema, validation rules, a focused diff test and an in-game check.
 
+### 5. Interactive vault layout
+
+See the [layout editor plan](docs/vault-layout.md) for the proposed interface, save format evidence and acceptance checks.
+
+- [ ] 5.1 Explore a selectable vault map and inspect rooms and assignments.
+- [ ] 5.2 Move eligible rooms into open space and swap rooms of equal size.
+- [ ] 5.3 Preview and apply verified room upgrades with coordinated caps edits.
+
 ## Release checks
 
 Run cargo fmt --check, cargo clippy --all-targets -- -D warnings and cargo test in CI using synthetic data. Track platform, game version, unchanged export, edited export and reload outcome in a compatibility table. Claim support only for tested combinations. Leave automatic live-save replacement, cloud synchronization and hosted accounts outside the initial release.
