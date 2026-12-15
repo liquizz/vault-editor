@@ -1101,6 +1101,7 @@ a.primary:hover,
   gap: 18px;
 }
 .viewport {
+  align-self: start;
   overflow: auto;
   max-height: 54vh;
   border: 1px solid var(--line);
@@ -1239,11 +1240,22 @@ a.primary:hover,
   text-align: right;
 }
 .assigned {
+  /* Reserve two rows so changing rooms keeps the minimap in place. */
+  height: 84px;
+  overflow: auto;
+  align-content: flex-start;
+  align-items: flex-start;
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
 }
+.assigned span {
+  color: var(--muted);
+  font-size: 14px;
+}
 .assigned button {
+  outline-offset: -3px;
+  max-width: 100%;
   font-size: 19px;
   padding: 7px;
 }

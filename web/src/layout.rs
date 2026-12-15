@@ -68,7 +68,9 @@ fn inspector(room: &Room, people: People, tab: RwSignal<&'static str>) -> impl I
         <dt>"State"</dt><dd>{room.current_state_name.clone().unwrap_or_else(||"Unknown".into())}</dd>
         <dt>"Assigned"</dt><dd>{assigned}</dd>
         </dl>
-        <div class="assigned">{residents}</div>
+        <div class="assigned">{residents}
+            {room.dwellers.as_ref().is_some_and(Vec::is_empty).then_some(view!{<span>"No dwellers assigned"</span>})}
+        </div>
     }
 }
 
@@ -77,6 +79,7 @@ struct Selection {
     rooms: StoredValue<Vec<Room>>,
     tools: Tools,
     index: RwSignal<usize>,
+    recenter: Trigger,
     matches: Memo<Vec<bool>>,
     active: Memo<Option<usize>>,
 }
@@ -107,6 +110,7 @@ impl Selection {
             rooms,
             tools,
             index,
+            recenter: Trigger::new(),
             matches,
             active,
         }
@@ -148,7 +152,8 @@ fn tile(room: &Room, index: usize, selection: Selection) -> impl IntoView + use<
     }
 }
 
-fn diagnostics(data: &Layout, people: People, tools: Tools) -> impl IntoView + use<> {
+fn diagnostics(data: &Layout, people: People, selection: Selection) -> impl IntoView + use<> {
+    let tools = selection.tools;
     let findings = people.roster.with_value(|roster| data.diagnostics(roster));
     let total = findings.len();
     let rows = findings
@@ -165,6 +170,7 @@ fn diagnostics(data: &Layout, people: People, tools: Tools) -> impl IntoView + u
                 play(Cue::Select);
                 tools.report.set(false);
                 tools.target.set(Some(i));
+                selection.recenter.notify();
             }><b>{reason}</b><span>{caption}" →"</span></button>}
         })
         .collect_view();
@@ -175,7 +181,7 @@ fn diagnostics(data: &Layout, people: People, tools: Tools) -> impl IntoView + u
             {rows}
         </section>
         <button class="return-results" hidden=move||tools.target.get().is_none()
-            on:click=move |_|{play(Cue::Select);tools.target.set(None)}>"← Back to results"</button>
+            on:click=move |_|{play(Cue::Select);tools.target.set(None);selection.recenter.notify()}>"← Back to results"</button>
     }
 }
 
@@ -196,7 +202,7 @@ fn minimap(data: &Layout, selection: Selection) -> impl IntoView + use<> {
             view! {<button style=place aria-label=name.clone() title=name tabindex="-1"
             disabled=move||!selection.matches.with(|m|m[i])
             aria-pressed=move||(selection.active.get()==Some(i)).to_string()
-            on:click=move |_|selection.choose(i)></button>}
+            on:click=move |_|{selection.choose(i);selection.recenter.notify()}></button>}
         })
         .collect_view();
     view! {<div class="mini" aria-label="Minimap" role="group" style=format!("--cols:{columns}")>{tiles}</div>}
@@ -212,7 +218,7 @@ pub fn panel(
     let selection = Selection::new(tools, rooms);
     let count = Memo::new(move |_| selection.matches.with(|m| m.iter().filter(|v| **v).count()));
     let controls = tools.controls(&data.rooms, count);
-    let report = diagnostics(&data, people, tools);
+    let report = diagnostics(&data, people, selection);
     let mini = (!data.overlap).then(|| minimap(&data, selection));
     let list = RwSignal::new(data.overlap);
     let scale = RwSignal::new(1usize);
@@ -255,8 +261,8 @@ pub fn panel(
         });
     };
     Effect::new(move |_| {
-        selection.active.track();
-        tools.target.track();
+        // Selecting a visible room should leave the user’s pan position intact.
+        selection.recenter.track();
         tools.filters.track();
         tab.track();
         if tab.get_untracked() == "Layout" {

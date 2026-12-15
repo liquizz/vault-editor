@@ -99,6 +99,41 @@ const { chromium } = require("playwright"),
       .locator(".assigned")
       .getByText(/Ada Park/)
       .waitFor();
+    // Selecting a room should neither stretch the map nor recenter a panned view.
+    const mapPosition = () =>
+      p.locator(".viewport").evaluate(async (map) => {
+        await new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        );
+        return [
+          map.offsetHeight,
+          map.scrollLeft,
+          map.scrollTop,
+          document.querySelector(".mini").offsetTop,
+        ];
+      });
+    for (const width of [1280, 375]) {
+      await p.setViewportSize({ width, height: width === 1280 ? 900 : 740 });
+      await p.locator(".viewport").evaluate((map) => {
+        map.scrollIntoView({ block: "center" });
+        map.scrollTo(60, 15);
+      });
+      const position = await mapPosition();
+      for (const [name, count] of [
+        ["Elevator", 0],
+        ["Power", 2],
+        ["Entrance", 1],
+      ]) {
+        // Click the visible center without Playwright scrolling the whole tile into view.
+        const tile = await p
+          .locator(`.chamber[aria-label^="${name} ·"]`)
+          .first()
+          .boundingBox();
+        await p.mouse.click(tile.x + tile.width / 2, tile.y + tile.height / 2);
+        assert.equal(await p.locator(".assigned button").count(), count);
+        assert.deepEqual(await mapPosition(), position);
+      }
+    }
     await line.fill("scan");
     assert.equal(await suffix.textContent(), " vault");
     await command("find quarters");
