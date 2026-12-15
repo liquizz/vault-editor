@@ -23,7 +23,7 @@ Open the local address printed by Trunk. For a static build run `trunk build --r
 
 ```sh
 cargo fmt --check
-cargo test -p vault-core
+cargo test --locked --workspace
 cargo clippy --workspace --target wasm32-unknown-unknown -- -D warnings
 ```
 
@@ -36,9 +36,22 @@ See [the roadmap](PLAN.md) for the next steps.
 Run `trunk build` inside `web/`. From the repository root, serve the built site with `python3 -m http.server 8517 --bind 127.0.0.1 --directory web/dist`. In another terminal at the root run
 
 ```sh
-npm install --no-save --no-package-lock playwright
-npx playwright install chromium
+npm ci --prefix tests
+tests/node_modules/.bin/playwright install chromium
 node tests/browser.cjs
 ```
 
 This checks invalid input, download contents, filename, reset and the absence of network requests during file processing at a phone-sized viewport.
+
+## Continuous integration
+
+[CI](https://github.com/liquizz/vault-editor/actions/workflows/ci.yml) runs on pushes and pull requests to main and on manual dispatch. The test job checks formatting, runs workspace tests and Wasm Clippy, builds the browser app and runs the Chromium smoke test. Trivy scans the filesystem for vulnerabilities, secrets and misconfigurations on the same events and every Monday at 06:00 UTC.
+
+Download the `trivy-report` SARIF artifact from a workflow run within 14 days. The report includes all severities. High and critical findings fail the job, with unfixed vulnerabilities excluded from the gate. The report can contain sensitive findings. Keep it private.
+
+[SonarQube](https://github.com/liquizz/vault-editor/actions/workflows/sonarqube.yml) runs on pushes to main or manual dispatch on main. Configure the `vault-editor` project on a SonarQube server reachable from GitHub-hosted runners. Set these [repository secrets](https://github.com/liquizz/vault-editor/settings/secrets/actions) and run the workflow manually to verify setup.
+
+- `SONAR_HOST_URL` holds the server base URL.
+- `SONAR_TOKEN` holds a project analysis token with Execute Analysis permission.
+
+Without both secrets, the workflow reports a warning and skips analysis. Check the scan step before interpreting a successful workflow as a completed analysis. The scanner submits analysis without waiting for a quality gate decision.
