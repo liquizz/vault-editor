@@ -1,0 +1,12 @@
+[package]
+name = "vault-core"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+aes = "0.8"
+cbc = {version="0.1",features=["alloc"]}
+pbkdf2 = "0.12"
+sha1 = "0.10"
+base64 = "0.22"
+serde_json = {version="1",features=["arbitrary_precision","preserve_order"]}
