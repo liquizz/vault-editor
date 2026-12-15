@@ -110,13 +110,13 @@ Real iOS Safari, Android Chrome, screen reader announcements and in-game loading
 
 ## Continuous integration
 
-[CI](https://github.com/liquizz/vault-editor/actions/workflows/ci.yml) runs on pushes and pull requests to main and on manual dispatch. The test job checks formatting, runs workspace tests and Wasm Clippy, builds the optimized app for `/vault-editor/` and runs both browser suites. On pushes to main, GitHub Pages publishes the tested static files after tests and Trivy pass. Trivy scans the filesystem for vulnerabilities, secrets and misconfigurations on the same events and every Monday at 06:00 UTC.
+[CI](https://github.com/liquizz/vault-editor/actions/workflows/ci.yml) runs on pushes and pull requests to main and on manual dispatch. The test job checks formatting, runs workspace tests and Wasm Clippy, builds the optimized app for `/vault-editor/` and runs both browser suites. On pushes to main, GitHub Pages publishes the tested static files after tests, Trivy and the SonarQube quality gate all pass for that commit. Trivy scans the filesystem for vulnerabilities, secrets and misconfigurations on the same events and every Monday at 06:00 UTC.
 
 Download the `trivy-report` SARIF artifact from a workflow run within 14 days. The report includes all severities. High and critical findings fail the job, with unfixed vulnerabilities excluded from the gate. Workflow logs and artifacts are public. Never commit personal saves or secrets.
 
-[SonarQube](https://github.com/liquizz/vault-editor/actions/workflows/sonarqube.yml) runs on pushes to main or manual dispatch on main. Configure the `vault-editor` project on a SonarQube server reachable from GitHub-hosted runners. Set these [repository secrets](https://github.com/liquizz/vault-editor/settings/secrets/actions) and run the workflow manually to verify setup.
+The **SonarQube quality gate** job runs in CI on pushes to main and manual runs on main. The current Community server analyzes main only. Pull requests run tests and Trivy without SonarQube credentials. Configure the `vault-editor` project on a SonarQube server reachable from GitHub-hosted runners. Set these [repository secrets](https://github.com/liquizz/vault-editor/settings/secrets/actions) and run the workflow manually to verify setup.
 
 - `SONAR_HOST_URL` holds the server base URL.
 - `SONAR_TOKEN` holds a project analysis token with Execute Analysis permission.
 
-Without both secrets, the workflow reports a warning and skips analysis. Check the scan step before interpreting a successful workflow as a completed analysis. The scanner submits analysis without waiting for a quality gate decision.
+The scanner waits up to five minutes for the submitted analysis. Missing secrets, scan errors, a timeout or a failing gate fail CI and block Pages deployment. The last successful deployment stays live. Manual runs check the gate without deploying.
