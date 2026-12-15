@@ -322,3 +322,81 @@ legend {
 .roster .grid {
   grid-template-columns: repeat(auto-fit, minmax(min(138px, 100%), 1fr));
 }
+.stock {
+  margin: 24px 0;
+}
+.filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  align-items: center;
+  gap: 8px;
+}
+.filters select {
+  max-width: 100%;
+  font-size: 16px;
+  background: #091713;
+  color: #ebf6e8;
+  border: 1px solid #85b599;
+  border-radius: 8px;
+  padding: 10px 4px;
+}
+.stock button.catalog {
+  width: auto;
+  padding: 6px 0;
+  margin: 0 0 8px;
+}
+.stock-list {
+  max-height: 336px;
+  overflow: auto;
+  scrollbar-color: #85b599 #091713;
+  margin-bottom: 12px;
+}
+.stock-row {
+  border-top: 1px solid #436658;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+.stock-row span {
+  display: block;
+  color: #a1bbaf;
+  font-size: 13px;
+}
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.stepper button {
+  width: 38px;
+  height: 42px;
+  font-size: 21px;
+  padding: 0;
+  margin: 0;
+  background: #1a3b32;
+}
+.stepper button:disabled {
+  opacity: 0.4;
+}
+.stepper input {
+  width: 60px;
+  text-align: center;
+  padding: 9px 3px;
+}
+.stock .change {
+  font-size: 14px;
+}
+@media (max-width: 480px) {
+  .filters {
+    grid-template-columns: 1fr;
+  }
+  .filters select {
+    width: 100%;
+  }
+  .stock-row strong {
+    font-size: 14px;
+  }
+}

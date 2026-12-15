@@ -14,9 +14,17 @@ The editor accepts 0 through 999,999. Actual game storage capacity may be lower.
 
 Resource edits replace only selected number tokens in `vault.storage.resources`. The editor preserves the original decimal precision where possible, historical balances, bonuses and unknown fields. Each download is decrypted and compared with the intended plaintext before being offered. Base64 whitespace may change.
 
+## Inventory
+
+Search by item name or internal ID and filter by category. The initial list shows items in the original save. Choose **Show catalog** for 22 junk items and 7 outfits, including items absent from the save. Catalog IDs come from the [junk data](https://github.com/dneverson/fallout-shelter-save-editor/blob/HEAD/public/gamedata/junk.json) and outfits observed in the public sample. Availability may vary by game version.
+
+Use the plus and minus buttons or enter a quantity from 0 to 999. Zero removes all editable copies of that item. Pending edits stay visible below the list when filtered out. Choose **Undo** to revert one quantity or **Reset all** to clear all edits across the vault. The editor does not calculate storage capacity.
+
+Only standard unassigned records in `vault.inventory.items` can be edited. Assigned records, pets, unknown categories and records with extra metadata are read-only. Equipped gear stays untouched. The editor preserves retained records in order, appends additions and may normalize whitespace between records. Saves without a readable inventory array omit this panel.
+
 ## Dwellers
 
-Search by original name or ID, then select a dweller. Drafts stay attached to the original ID while switching people. Review all pending changes below the form. Reset one dweller or use **Reset all** to clear both roster and resource changes. Verify and download once for the combined edit.
+Search by original name or ID, then select a dweller. Drafts stay attached to the original ID while switching people. Review all pending changes below the form. Reset one dweller or use **Reset all** to clear roster, inventory and resource changes. Verify and download once for the combined edit.
 
 - First and last names accept up to 32 characters each.
 - Base SPECIAL scores accept 1–10. Equipment modifiers and training XP are preserved.

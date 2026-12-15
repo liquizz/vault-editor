@@ -1,6 +1,6 @@
 //! Track borrowed JSON token offsets so editing a name never rewrites the roster.
-use serde::Deserialize;
-use serde_json::{Value, value::RawValue};
+use crate::object::Object;
+use serde_json::Value;
 use std::{collections::BTreeMap, ops::Range};
 
 pub const SPECIAL: [&str; 7] = [
@@ -79,47 +79,6 @@ impl Attribute {
             text
         };
         Some((self.range.clone(), token))
-    }
-}
-
-// Read objects through MapAccess to reject duplicate keys, including escaped ones.
-struct Object<'a>(BTreeMap<String, &'a RawValue>);
-impl<'de> Deserialize<'de> for Object<'de> {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        struct Visitor;
-        impl<'de> serde::de::Visitor<'de> for Visitor {
-            type Value = Object<'de>;
-            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-                f.write_str("a JSON object")
-            }
-            fn visit_map<A: serde::de::MapAccess<'de>>(
-                self,
-                mut map: A,
-            ) -> Result<Self::Value, A::Error> {
-                let mut fields = BTreeMap::new();
-                while let Some((key, value)) = map.next_entry()? {
-                    if fields.insert(key, value).is_some() {
-                        return Err(serde::de::Error::custom("duplicate key"));
-                    }
-                }
-                Ok(Object(fields))
-            }
-        }
-        d.deserialize_map(Visitor)
-    }
-}
-impl<'a> Object<'a> {
-    fn raw(&self, key: &str) -> Option<&'a str> {
-        Some(self.0.get(key)?.get())
-    }
-    fn child(&self, key: &str) -> Option<Self> {
-        serde_json::from_str(self.raw(key)?).ok()
-    }
-    fn array(&self, key: &str) -> Option<Vec<&'a RawValue>> {
-        serde_json::from_str(self.raw(key)?).ok()
-    }
-    fn number(&self, key: &str) -> Option<f64> {
-        serde_json::from_str(self.raw(key)?).ok()
     }
 }
 

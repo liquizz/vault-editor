@@ -1,3 +1,4 @@
+mod inventory;
 mod roster;
 use js_sys::{Array, Uint8Array};
 use leptos::prelude::*;
@@ -86,8 +87,8 @@ fn ResourceEditor(save: Arc<Save>, filename: String) -> impl IntoView {
         .flat_map(|(_, items)| items.iter())
         .filter_map(|&(kind, _, _)| save.value(kind).map(|v| (kind, v.to_owned())))
         .collect();
-    if initial.is_empty() && save.roster().is_empty() {
-        return view!{<p>"No supported resources found. You can still download an unchanged copy."</p>}.into_any();
+    if initial.is_empty() && save.roster().is_empty() && save.inventory().is_empty() {
+        return view!{<p>"No editable fields found. You can still download an unchanged copy."</p>}.into_any();
     }
     let original = StoredValue::new(initial.clone());
     let drafts = RwSignal::new(initial);
@@ -108,6 +109,8 @@ fn ResourceEditor(save: Arc<Save>, filename: String) -> impl IntoView {
         roster: StoredValue::new(save.roster().clone()),
         drafts: RwSignal::new(Default::default()),
     };
+    let stock = inventory::Stock::new(save.inventory());
+    let inventory_panel = (!save.inventory().is_empty()).then(|| stock.panel(invalidate));
     let has_resources = !original.with_value(|v| v.is_empty());
     let residents = (!save.roster().is_empty()).then(|| roster::panel(people, invalidate));
     let changes = Memo::new(move |_| {
@@ -124,15 +127,17 @@ fn ResourceEditor(save: Arc<Save>, filename: String) -> impl IntoView {
         if !people.valid() {
             return None;
         }
+        let item_count = stock.edits()?.len();
         changes.with(|e| {
             e.as_ref()
-                .map(|c| c.len() + people.drafts.with(|d| d.len()))
+                .map(|c| c.len() + item_count + people.drafts.with(|d| d.len()))
         })
     };
     let prepare_edit = move |_| {
         if let Some(edits) = changes.get().filter(|_| count().is_some_and(|n| n > 0)) {
+            let Some(items) = stock.edits() else { return };
             match save
-                .export_all(&edits, &people.drafts.get())
+                .export_with_inventory(&edits, &people.drafts.get(), &items)
                 .ok()
                 .and_then(|copy| blob_url(&copy.file).ok())
             {
@@ -182,6 +187,7 @@ fn ResourceEditor(save: Arc<Save>, filename: String) -> impl IntoView {
         <div class="editor">
             <div hidden=!has_resources>{panels}
             <p class="note">"The editor accepts up to 999,999. Your vault’s storage limits may be lower."</p></div>
+            {inventory_panel}
             {residents}
             <div class="review">
                 <strong role="status">{move ||match count(){
@@ -190,7 +196,7 @@ fn ResourceEditor(save: Arc<Save>, filename: String) -> impl IntoView {
                     Some(1)=>"1 change".to_owned(),
                     Some(v)=>format!("{v} changes"),
                 }}</strong>
-                <button on:click=move |_|{invalidate();people.drafts.set(Default::default());drafts.set(original.get_value());}>"Reset all"</button>
+                <button on:click=move |_|{invalidate();stock.reset();people.drafts.set(Default::default());drafts.set(original.get_value());}>"Reset all"</button>
             </div>
             <button class="primary" on:click=prepare_edit
                 disabled=move ||count().is_none_or(|n|n==0) ||link.get().is_some()>
@@ -241,7 +247,7 @@ fn App() -> impl IntoView {
     <div class="door" aria-hidden="true"><div></div></div>
     <small>"FALLOUT SHELTER  /  SAVE UTILITY"</small>
     <h1>{move ||if download.with(Option::is_some){"Vault editor"}else{"Edit your vault"}}</h1>
-    <p>"Edit dwellers and resources and download a separate save. Your file stays on this device."</p>
+    <p>"Edit inventory, dwellers and resources and download a separate save. Your file stays on this device."</p>
     <div role="status">{status}</div>
     {move || match download.get(){
     Some(item)=>view!{<div class="summary">{item.summary}</div><ResourceEditor save=item.save filename=item.edited_name/><a class="original" href=item.url download=item.name>"Download unchanged copy ↓"</a><button on:click=move |_|clear()>"Close file"</button>}.into_any(),

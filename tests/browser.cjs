@@ -162,6 +162,54 @@ const { chromium } = require("playwright"),
     assert(await verify.isDisabled());
     assert.deepEqual(requests, []);
     console.log("Dweller workflow passed");
+    await p.getByText("Close file").click();
+    await p.setInputFiles("input[type=file]", {
+      name: "Vault5.sav",
+      mimeType: "application/octet-stream",
+      buffer: fs.readFileSync("core/tests/inventory.b64"),
+    });
+    const query = p.getByLabel("Search inventory");
+    const category = p.getByLabel("Item category");
+    const toy = p.getByLabel("Toy Car quantity");
+    assert.equal(await toy.inputValue(), "2");
+    await p.getByLabel("Add one Toy Car").click();
+    assert.equal(await toy.inputValue(), "3");
+    await category.selectOption("Outfit");
+    assert.equal(await toy.count(), 0);
+    await p.getByLabel("Remove one Formal Wear").click();
+    await category.selectOption("Junk");
+    await query.fill("globe");
+    await p.getByText("Show catalog").click();
+    await p.getByLabel("Globe quantity").fill("1000");
+    assert(await verify.isDisabled());
+    await p.getByLabel("Globe quantity").fill("1");
+    await p.getByText("Hide catalog").click();
+    await query.fill("");
+    assert.equal(await toy.inputValue(), "3");
+    await caps.fill("42");
+    await p.locator(".matches button").click();
+    await p.locator("#person-2-First-name").fill("Sam");
+    await p.getByText("5 changes").waitFor();
+    assert(
+      await p.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await verify.click();
+    const itemDownload = p.waitForEvent("download");
+    await edited.click();
+    const invFile = await itemDownload;
+    assert.deepEqual(
+      fs.readFileSync(await invFile.path()),
+      fs.readFileSync("core/tests/inventory-edited.b64"),
+    );
+    await p.getByText(/Globe .*Undo/).click();
+    assert.equal(await edited.count(), 0);
+    await p.getByText("Reset all").click();
+    assert.equal(await toy.inputValue(), "2");
+    assert(await verify.isDisabled());
+    assert.deepEqual(requests, []);
+    console.log("Inventory workflow passed");
   } finally {
     await browser.close();
   }

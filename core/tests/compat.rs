@@ -124,3 +124,62 @@ fn roster_targets_ids_and_preserves_equipment_and_xp() {
         );
     }
 }
+
+#[test]
+fn inventory_keeps_locked_items_and_equipped_gear() {
+    let save = Save::open(include_bytes!("inventory.b64")).unwrap();
+    let items = save.inventory();
+    let find = |id: &str| items.iter().position(|i| i.id == id && i.editable).unwrap();
+    assert_eq!(items[find("ToyCar")].quantity, 2);
+    let stock = InventoryChanges::from([
+        (find("ToyCar"), 3),
+        (find("FormalWear"), 0),
+        (find("Globe"), 1),
+    ]);
+    let result = save
+        .export_with_inventory(
+            &Changes::from([(Resource::Caps, "42".into())]),
+            &DwellerChanges::from([((2, "First name"), "Sam".into())]),
+            &stock,
+        )
+        .unwrap();
+    assert_eq!(result.file, include_bytes!("inventory-edited.b64"));
+    for (id, n) in [(1, 0), (3, 2), (usize::MAX, 0), (0, 1000)] {
+        assert_eq!(
+            save.export_with_inventory(
+                &Changes::new(),
+                &DwellerChanges::new(),
+                &InventoryChanges::from([(id, n)])
+            )
+            .unwrap_err(),
+            Error::InvalidInventory
+        );
+    }
+}
+
+#[test]
+fn empty_inventory_can_be_stocked() {
+    let save = Save::open(include_bytes!("inventory-empty.b64")).unwrap();
+    let idx = save
+        .inventory()
+        .iter()
+        .position(|i| i.id == "Globe")
+        .unwrap();
+    let result = save
+        .export_with_inventory(
+            &Changes::new(),
+            &DwellerChanges::new(),
+            &InventoryChanges::from([(idx, 2)]),
+        )
+        .unwrap();
+    let reopened = Save::open(&result.file).unwrap();
+    assert_eq!(
+        reopened
+            .inventory()
+            .iter()
+            .find(|i| i.id == "Globe")
+            .unwrap()
+            .quantity,
+        2
+    );
+}

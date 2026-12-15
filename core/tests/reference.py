@@ -56,3 +56,26 @@ for name in ['roster', 'roster-edited']:
     people[0]["stats"]["stats"][1]["value"] = 10
     people[1]["lastName"] = "Long"
     people[1]["stats"]["stats"][7]["value"] = 9
+
+
+def stock_item(item_id, category="Junk"):
+    return {"id": item_id, "type": category, "hasBeenAssigned": False,
+            "hasRandonWeaponBeenAssigned": False}
+
+
+toy = stock_item("ToyCar")
+locked = dict(toy, hasBeenAssigned=True)
+unique = dict(stock_item("Cat", "Pet"), extraData={"uniqueName": "Dot"})
+outfit = stock_item("FormalWear", "Outfit")
+for name, items, caps, first in [
+    ('inventory', [toy, locked, outfit, toy, unique], 200, 'Alex'),
+    ('inventory-edited', [toy, locked, toy, unique, toy, stock_item("Globe")], 42, 'Sam'),
+    ('inventory-empty', [], 200, 'Alex'),
+]:
+    data = {"vault": {"storage": {"resources": {"Nuka": caps}},
+                      "inventory": {"items": items, "other": 123}},
+            "dwellers": {"dwellers": [{"serializeId": 2, "name": first,
+                                       "equipedOutfit": outfit}]}}
+    encrypted = check_output(['openssl', 'enc', '-aes-256-cbc', '-K', key.hex(),
+                              '-iv', iv.hex()], input=json.dumps(data, separators=(',', ':')).encode())
+    Path(__file__).with_name(name + '.b64').write_bytes(b64encode(encrypted))

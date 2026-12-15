@@ -1,6 +1,9 @@
 //! Compatibility with the legacy PlayerData format. Never serialize the
 //! parsed summary back to disk. The original JSON bytes are authoritative.
 mod dwellers;
+mod inventory;
+mod object;
+pub use inventory::{InventoryChanges, Item, MAX_QUANTITY};
 mod resources;
 use aes::{
     Aes256,
@@ -21,6 +24,7 @@ pub enum Error {
     Size,
     InvalidCaps,
     InvalidDweller,
+    InvalidInventory,
     InvalidResource(Resource),
     Encoding,
     Cipher,
@@ -60,6 +64,7 @@ pub struct Save {
     sections: usize,
     fields: resources::Fields,
     roster: Roster,
+    inventory: Option<inventory::Inventory>,
 }
 
 impl Save {
@@ -87,6 +92,7 @@ impl Save {
         let roster = dwellers::locate(&plain).unwrap_or_default();
         Ok(Self {
             roster,
+            inventory: inventory::Inventory::locate(&plain),
             plain,
             sections,
             fields,
@@ -125,7 +131,28 @@ impl Save {
         changes: &Changes,
         people: &DwellerChanges,
     ) -> Result<CopyResult, Error> {
+        self.export_with_inventory(changes, people, &InventoryChanges::new())
+    }
+
+    pub fn inventory(&self) -> &[Item] {
+        self.inventory.as_ref().map_or(&[], |i| &i.items)
+    }
+
+    pub fn export_with_inventory(
+        &self,
+        changes: &Changes,
+        people: &DwellerChanges,
+        stock: &InventoryChanges,
+    ) -> Result<CopyResult, Error> {
         let mut edits = Vec::new();
+        if !stock.is_empty() {
+            edits.push(
+                self.inventory
+                    .as_ref()
+                    .ok_or(Error::InvalidInventory)?
+                    .edit(&self.plain, stock)?,
+            );
+        }
         for (&(id, label), input) in people {
             let field = self
                 .roster
@@ -164,6 +191,20 @@ impl Save {
             cursor = range.end;
         }
         plain.extend_from_slice(&self.plain[cursor..]);
+        if !stock.is_empty() {
+            let actual = inventory::Inventory::locate(&plain).ok_or(Error::Verification)?;
+            for (&idx, &target) in stock {
+                let item = &self.inventory()[idx];
+                let qty = actual
+                    .items
+                    .iter()
+                    .find(|i| i.editable && i.category == item.category && i.id == item.id)
+                    .map_or(0, |i| i.quantity);
+                if qty != target {
+                    return Err(Error::Verification);
+                }
+            }
+        }
         if !people.is_empty() {
             let roster = dwellers::locate(&plain).ok_or(Error::Verification)?;
             for (&(id, label), input) in people {
