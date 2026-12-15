@@ -98,6 +98,59 @@ fn change_count(
     })
 }
 
+fn workspace_prompt(
+    availability: [(&'static str, bool); 5],
+    tab: RwSignal<&'static str>,
+    tools: layout::Tools,
+    planner: Option<layout::Planner>,
+) -> impl IntoView {
+    terminal::prompt(
+        availability
+            .into_iter()
+            .filter_map(|(name, ok)| ok.then_some(name))
+            .chain(
+                layout::COMMANDS
+                    .iter()
+                    .copied()
+                    .filter(|_| planner.is_some()),
+            )
+            .collect(),
+        move |cmd| {
+            if let Some((name, _)) = availability.iter().find(|(name, _)| *name == cmd) {
+                tab.set(*name)
+            } else {
+                tab.set("Layout");
+                if let Some(plan) = planner
+                    && matches!(cmd, "undo" | "redo")
+                {
+                    plan.history(cmd);
+                } else {
+                    tools.run(cmd);
+                }
+            }
+        },
+    )
+}
+
+type EditedCopy = (String, Arc<[u8]>);
+
+fn verify_draft(
+    save: &Save,
+    edits: &Changes,
+    people: &vault_core::DwellerChanges,
+    items: &vault_core::InventoryChanges,
+    planner: Option<layout::Planner>,
+) -> Result<Option<EditedCopy>, Error> {
+    if let Some(plan) = planner.filter(|plan| plan.count() > 0) {
+        plan.draft
+            .with(|d| save.verify_preview(edits, people, items, d.actions()))?;
+        return Ok(None);
+    }
+    let file = save.export_with_inventory(edits, people, items)?.file;
+    let url = blob_url(&file).map_err(|_| Error::Verification)?;
+    Ok(Some((url, file.into())))
+}
+
 #[component]
 fn Workspace(
     save: Arc<Save>,
@@ -146,7 +199,7 @@ fn Workspace(
     }
     let original = StoredValue::new(initial.clone());
     let drafts = RwSignal::new(initial);
-    let link = RwSignal::new(None::<(String, Arc<[u8]>)>);
+    let link = RwSignal::new(None::<EditedCopy>);
     let preview_ok = RwSignal::new(false);
     let error = RwSignal::new(false);
     let release = move || {
@@ -191,27 +244,7 @@ fn Workspace(
     let navigation=availability.into_iter().filter(|(_,visible)|*visible).map(|(name,_)|view!{
         <button aria-pressed=move||tab.get()==name on:click=move |_|{play(Cue::Select);tab.set(name)}>{name}</button>
     }).collect_view();
-    let prompt = terminal::prompt(
-        availability
-            .into_iter()
-            .filter_map(|(name, ok)| ok.then_some(name))
-            .chain(layout::COMMANDS.iter().copied().filter(|_| map.is_some()))
-            .collect(),
-        move |cmd| {
-            if let Some((name, _)) = availability.iter().find(|(name, _)| *name == cmd) {
-                tab.set(*name)
-            } else {
-                tab.set("Layout");
-                if let Some(plan) = planner
-                    && matches!(cmd, "undo" | "redo")
-                {
-                    plan.history(cmd);
-                } else {
-                    tools.run(cmd);
-                }
-            }
-        },
-    );
+    let prompt = workspace_prompt(availability, tab, tools, planner);
     let inventory_review = stock.pending(invalidate);
     let residents_review = move || {
         people
@@ -267,34 +300,15 @@ fn Workspace(
             return;
         };
         let Some(items) = stock.edits() else { return };
-        if let Some(plan) = planner
-            && plan.count() > 0
-        {
-            let result = plan
-                .draft
-                .with(|d| save.verify_preview(&edits, &people.drafts.get(), &items, d.actions()));
-            preview_ok.set(result.is_ok());
-            error.set(result.is_err());
-            play(if result.is_ok() {
-                Cue::Verified
-            } else {
-                Cue::Error
-            });
-            return;
-        }
-        match save
-            .export_with_inventory(&edits, &people.drafts.get(), &items)
-            .ok()
-            .and_then(|copy| blob_url(&copy.file).ok().map(|url| (url, copy.file.into())))
-        {
-            Some(url) => {
-                play(Cue::Verified);
-                link.set(Some(url))
+        let result = verify_draft(&save, &edits, &people.drafts.get(), &items, planner);
+        error.set(result.is_err());
+        preview_ok.set(matches!(result, Ok(None)));
+        match result {
+            Ok(download) => {
+                link.set(download);
+                play(Cue::Verified)
             }
-            None => {
-                play(Cue::Error);
-                error.set(true)
-            }
+            Err(_) => play(Cue::Error),
         }
     };
     let panels = groups
