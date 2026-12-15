@@ -2,7 +2,18 @@
 
 A browser-based Fallout Shelter save utility written in Rust and Leptos. All processing happens in WebAssembly on the device.
 
-**Experimental vault editor.** Open a copy of an encrypted save up to 8 MiB. Edit any combination of supported values, review each change and choose **Verify changes** followed by **Download edited copy**. Reset all restores every original value. Changing any input invalidates the previously verified download.
+Choose **Try demo** to explore the editor with fictional data. The demo supports editing and verification. Downloads are disabled because the sample is incomplete.
+
+![Vault overview with current balances and the review panel](docs/overview.png)
+
+## Workflow
+
+1. Open a copy of an encrypted save up to 8 MiB. **Overview** shows available resource balances, roster size and stored item count.
+2. Switch between **Resources**, **Dwellers** and **Inventory**. Drafts, selections and filters stay in memory while navigating. Only available sections appear.
+3. Check **Review changes** beside the editor or below it on [mobile](docs/mobile-inventory.png). Choose an edit to undo it or **Reset all** to revert the entire draft.
+4. Choose **Verify changes**, then **Download edited copy**. Further edits invalidate the verified download. Closing the file or refreshing discards the draft.
+
+## Resources
 
 | Group | Resources | Accepted values |
 | --- | --- | --- |
@@ -18,13 +29,13 @@ Resource edits replace only selected number tokens in `vault.storage.resources`.
 
 Search by item name or internal ID and filter by category. The initial list shows items in the original save. Choose **Show catalog** for 22 junk items and 7 outfits, including items absent from the save. Catalog IDs come from the [junk data](https://github.com/dneverson/fallout-shelter-save-editor/blob/HEAD/public/gamedata/junk.json) and outfits observed in the public sample. Availability may vary by game version.
 
-Use the plus and minus buttons or enter a quantity from 0 to 999. Zero removes all editable copies of that item. Pending edits stay visible below the list when filtered out. Choose **Undo** to revert one quantity or **Reset all** to clear all edits across the vault. The editor does not calculate storage capacity.
+Use the plus and minus buttons or enter a quantity from 0 to 999. Zero removes all editable copies of that item. Pending edits stay visible in the review panel when filtered out. Choose **Undo** to revert one quantity or **Reset all** to clear all edits across the vault. The editor does not calculate storage capacity.
 
 Only standard unassigned records in `vault.inventory.items` can be edited. Assigned records, pets, unknown categories and records with extra metadata are read-only. Equipped gear stays untouched. The editor preserves retained records in order, appends additions and may normalize whitespace between records. Saves without a readable inventory array omit this panel.
 
 ## Dwellers
 
-Search by original name or ID, then select a dweller. Drafts stay attached to the original ID while switching people. Review all pending changes below the form. Reset one dweller or use **Reset all** to clear roster, inventory and resource changes. Verify and download once for the combined edit.
+Search by original name or ID, then select a dweller. Drafts stay attached to the original ID while switching people. Review all pending changes in the shared panel. Reset one dweller or use **Reset all** to clear roster, inventory and resource changes. Verify and download once for the combined edit.
 
 - First and last names accept up to 32 characters each.
 - Base SPECIAL scores accept 1–10. Equipment modifiers and training XP are preserved.

@@ -22,6 +22,16 @@ impl Stock {
             drafts: RwSignal::new(BTreeMap::new()),
         }
     }
+    pub fn total(self) -> Option<usize> {
+        let edits = self.edits()?;
+        Some(self.items.with_value(|items| {
+            items
+                .iter()
+                .enumerate()
+                .map(|(idx, item)| edits.get(&idx).copied().unwrap_or(item.quantity))
+                .sum()
+        }))
+    }
     pub fn reset(self) {
         self.drafts.set(BTreeMap::new())
     }
@@ -82,6 +92,27 @@ impl Stock {
         }
     }
 
+    pub fn pending(self, invalidate: impl Fn() + Copy + Send + 'static) -> impl IntoView {
+        let pending = move || {
+            self.drafts
+                .get()
+                .into_iter()
+                .map(|(idx, text)| {
+                    let item = self.items.with_value(|items| items[idx].clone());
+                    let next = match quantity(&text) {
+                        Some(0) => "Remove all".into(),
+                        Some(n) => n.to_string(),
+                        None => format!("Enter 0–{MAX_QUANTITY}"),
+                    };
+                    view! {<button class="change" on:click=move |_|{
+                        invalidate();self.drafts.update(|d|{d.remove(&idx);});
+                    }>{format!("{} · {} → {next} · Undo",item.label(),item.quantity)}</button>}
+                })
+                .collect_view()
+        };
+        view! {<div class="pending">{pending}</div>}
+    }
+
     pub fn panel(self, invalidate: impl Fn() + Copy + Send + 'static) -> impl IntoView {
         let search = RwSignal::new(String::new());
         let category = RwSignal::new(String::new());
@@ -115,23 +146,6 @@ impl Stock {
                 visible.into_view().into_any()
             }
         };
-        let pending = move || {
-            self.drafts
-                .get()
-                .into_iter()
-                .map(|(idx, text)| {
-                    let item = self.items.with_value(|items| items[idx].clone());
-                    let next = match quantity(&text) {
-                        Some(0) => "Remove all".into(),
-                        Some(n) => n.to_string(),
-                        None => format!("Enter 0–{MAX_QUANTITY}"),
-                    };
-                    view! {<button class="change" on:click=move |_|{
-                        invalidate();self.drafts.update(|d|{d.remove(&idx);});
-                    }>{format!("{} · {} → {next} · Undo",item.label(),item.quantity)}</button>}
-                })
-                .collect_view()
-        };
         view! {
             <fieldset class="stock">
                 <legend>"Inventory"</legend>
@@ -149,7 +163,7 @@ impl Stock {
                 </button>
                 <div class="stock-list">{rows}</div>
                 <p class="note">"Set a quantity to zero to remove it. Check your vault’s storage before adding items."</p>
-                <div class="pending">{pending}</div>
+
             </fieldset>
         }
     }

@@ -15,6 +15,7 @@ struct Download {
     url: String,
     name: String,
     summary: String,
+    demo: bool,
 }
 
 async fn prepare(file: File) -> Result<Download, &'static str> {
@@ -24,7 +25,11 @@ async fn prepare(file: File) -> Result<Download, &'static str> {
     let buffer = JsFuture::from(file.array_buffer())
         .await
         .map_err(|_| "Could not read this file.")?;
-    let save = Save::open(&Uint8Array::new(&buffer).to_vec()).map_err(|e| match e {
+    open_bytes(&Uint8Array::new(&buffer).to_vec(), file.name(), false)
+}
+
+fn open_bytes(bytes: &[u8], name: String, demo: bool) -> Result<Download, &'static str> {
+    let save = Save::open(bytes).map_err(|e| match e {
         Error::Document => "The decoded file does not contain a supported vault.",
         Error::Verification => "Verification failed. Download blocked.",
         _ => "Could not decode this file. Choose an encrypted Fallout Shelter save.",
@@ -33,7 +38,7 @@ async fn prepare(file: File) -> Result<Download, &'static str> {
         .export(None)
         .map_err(|_| "Verification failed. Download blocked.")?;
     let url = blob_url(&result.file)?;
-    let name = file.name();
+
     let stem = name
         .rsplit_once('.')
         .map_or(name.as_str(), |(stem, _)| stem);
@@ -42,10 +47,8 @@ async fn prepare(file: File) -> Result<Download, &'static str> {
         edited_name: format!("{stem}-edited.sav"),
         url,
         name: format!("{stem}-copy.sav"),
-        summary: format!(
-            "{name} · {} sections · {} decoded bytes",
-            result.sections, result.json_bytes
-        ),
+        summary: name,
+        demo,
     })
 }
 
@@ -56,7 +59,7 @@ fn blob_url(bytes: &[u8]) -> Result<String, &'static str> {
 }
 
 #[component]
-fn ResourceEditor(save: Arc<Save>, filename: String) -> impl IntoView {
+fn Workspace(save: Arc<Save>, filename: String, demo: bool) -> impl IntoView {
     use Resource::*;
     let groups = [
         (
@@ -111,8 +114,66 @@ fn ResourceEditor(save: Arc<Save>, filename: String) -> impl IntoView {
     };
     let stock = inventory::Stock::new(save.inventory());
     let inventory_panel = (!save.inventory().is_empty()).then(|| stock.panel(invalidate));
+    let has_inventory = inventory_panel.is_some();
     let has_resources = !original.with_value(|v| v.is_empty());
     let residents = (!save.roster().is_empty()).then(|| roster::panel(people, invalidate));
+    let tab = RwSignal::new("Overview");
+    let population = save.roster().len();
+
+    let availability = [
+        ("Overview", true),
+        ("Resources", has_resources),
+        ("Dwellers", population > 0),
+        ("Inventory", inventory_panel.is_some()),
+    ];
+    let navigation=availability.into_iter().filter(|(_,visible)|*visible).map(|(name,_)|view!{
+        <button aria-pressed=move||tab.get()==name on:click=move |_|tab.set(name)>{name}</button>
+    }).collect_view();
+    let inventory_review = stock.pending(invalidate);
+    let residents_review = move || {
+        people
+            .drafts
+            .get()
+            .into_iter()
+            .map(|((id, label), input)| {
+                let person = people.roster.with_value(|r| r[&id].clone());
+                let field = person.field(label).unwrap();
+                let value = field
+                    .normalize(&input)
+                    .unwrap_or_else(|| "Invalid".to_owned());
+                let title = format!("{} #{id} · {label}", person.name());
+                let delta = format!("{} → {value} · Undo", field.value);
+                view! {<button class="change" on:click=move |_|{
+                    invalidate();people.drafts.update(|d|{d.remove(&(id,label));});
+                }><strong>{title}</strong>{delta}</button>}
+            })
+            .collect_view()
+    };
+    let resource_review = move || {
+        groups
+            .into_iter()
+            .flat_map(|(_, fields)| fields.iter())
+            .filter_map(|&(kind, _, label)| {
+                let old = original.with_value(|o| o.get(&kind).cloned())?;
+                let new = drafts
+                    .with(|d| kind.normalize(&d[&kind]))
+                    .unwrap_or_else(|| "Invalid".into());
+                if new == old {
+                    return None;
+                }
+                let delta = format!("{old} → {new} · Undo");
+                Some(view! {<button class="change" on:click=move |_|{
+                    invalidate();drafts.update(|d|{d.insert(kind,old.clone());});
+                }><strong>{label}</strong>{delta}</button>})
+            })
+            .collect_view()
+    };
+    let snapshot=groups.into_iter().flat_map(|(_,fields)|fields.iter()).filter(|(k,_,_)|save.value(*k).is_some()).map(|&(kind,id,label)|{
+        view!{<button class="metric" on:click=move |_|tab.set("Resources")>
+            <span class=format!("glyph {id}") aria-hidden="true">{match kind {Caps=>"₵",Power=>"ϟ",Water=>"◒",Food=>"◉",Quantum=>"✦",Stimpaks=>"+",RadAway=>"✚"}}</span>
+            <span>{label}</span><b>{move||drafts.with(|d|kind.normalize(&d[&kind]).unwrap_or_else(||"—".into()))}</b>
+        </button>}
+    }).collect_view();
     let changes = Memo::new(move |_| {
         let mut edits = Changes::new();
         for (kind, input) in drafts.get() {
@@ -184,26 +245,45 @@ fn ResourceEditor(save: Arc<Save>, filename: String) -> impl IntoView {
         })
         .collect_view();
     view!{
-        <div class="editor">
-            <div hidden=!has_resources>{panels}
-            <p class="note">"The editor accepts up to 999,999. Your vault’s storage limits may be lower."</p></div>
-            {inventory_panel}
-            {residents}
-            <div class="review">
-                <strong role="status">{move ||match count(){
-                    None=>"Check highlighted values".to_owned(),
-                    Some(0)=>"No changes".to_owned(),
-                    Some(1)=>"1 change".to_owned(),
-                    Some(v)=>format!("{v} changes"),
-                }}</strong>
-                <button on:click=move |_|{invalidate();stock.reset();people.drafts.set(Default::default());drafts.set(original.get_value());}>"Reset all"</button>
+        <nav aria-label="Vault sections">{navigation}</nav>
+        <div class="workspace">
+        <section class="editor">
+            <div hidden=move||tab.get()!="Overview">
+                <div class="banner">
+                    <small>"VAULT OVERVIEW"</small>
+                    <h2>"Vault status"</h2>
+                    <div class="totals">
+                        <button disabled=population==0 on:click=move |_|tab.set("Dwellers")><b>{if population==0{"—".into()}else{population.to_string()}}</b>"Dwellers"</button>
+                        <button disabled=!has_inventory on:click=move |_|tab.set("Inventory")><b>{move||stock.total().filter(|_|has_inventory).map(|n|n.to_string()).unwrap_or_else(||"—".into())}</b>"Stored items"</button>
+                    </div>
+                </div>
+                <div hidden=!has_resources class="snapshot"><h3>"Resource balances"</h3>
+                <div class="metrics">{snapshot}</div></div>
             </div>
-            <button class="primary" on:click=prepare_edit
-                disabled=move ||count().is_none_or(|n|n==0) ||link.get().is_some()>
-                "Verify changes"
-            </button>
-            {move ||link.get().map(|url|view!{<a href=url download=filename.clone()>"Download edited copy ↓"</a>})}
+            <div hidden=move||tab.get()!="Resources" class="sheet">{panels}
+            <p class="note">"Values up to 999,999. Your vault’s storage limits may be lower."</p></div>
+            <div hidden=move||tab.get()!="Inventory" class="sheet">{inventory_panel}</div>
+            <div hidden=move||tab.get()!="Dwellers" class="sheet">{residents}</div>
+        </section>
+        <aside class="review">
+            <div class="review-head"><h3>"Review changes"</h3>
+                <button disabled=move||count()==Some(0) on:click=move |_|{invalidate();stock.reset();people.drafts.set(Default::default());drafts.set(original.get_value());}>"Reset all"</button>
+            </div>
+            <strong role="status">{move ||match count(){
+                None=>"Fix invalid values".to_owned(),
+                Some(0)=>"No changes".to_owned(),
+                Some(1)=>"1 change".to_owned(),
+                Some(v)=>format!("{v} changes"),
+            }}</strong>
+            <p hidden=move||count()!=Some(0)>"Edits from every section will appear here."</p>
+            <div class="diffs">{resource_review}{residents_review}{inventory_review}</div>
+            <button class="primary" on:click=prepare_edit hidden=move||link.get().is_some()
+                disabled=move ||count().is_none_or(|n|n==0)>"Verify changes"</button>
+            {move ||link.get().map(|url| if demo{
+                view!{<p role="status">"Demo changes verified. Open your own save to download a copy."</p>}.into_any()
+            }else{view!{<a class="primary" href=url download=filename.clone()>"Download edited copy ↓"</a>}.into_any()})}
             {move ||error.get().then(||view!{<p role="alert">"Export failed. Try another value."</p>})}
+        </aside>
         </div>
     }.into_any()
 }
@@ -219,6 +299,14 @@ fn App() -> impl IntoView {
         }
         set_download.set(None);
         set_status.set(String::new());
+    };
+    let demo = move |_| match open_bytes(
+        include_bytes!("../../core/tests/demo.b64"),
+        "Demo vault".into(),
+        true,
+    ) {
+        Ok(item) => set_download.set(Some(item)),
+        Err(msg) => set_status.set(msg.into()),
     };
     let select = move |ev: web_sys::Event| {
         let input = ev.target().unwrap().unchecked_into::<HtmlInputElement>();
@@ -241,21 +329,36 @@ fn App() -> impl IntoView {
         });
     };
     view! {
-    <main>
-    <header><strong>"VAULT EDITOR"</strong><small>"●  LOCAL ONLY"</small></header>
-    <section class:loaded=move ||download.with(Option::is_some)>
-    <div class="door" aria-hidden="true"><div></div></div>
-    <small>"FALLOUT SHELTER  /  SAVE UTILITY"</small>
-    <h1>{move ||if download.with(Option::is_some){"Vault editor"}else{"Edit your vault"}}</h1>
-    <p>"Edit inventory, dwellers and resources and download a separate save. Your file stays on this device."</p>
-    <div role="status">{status}</div>
-    {move || match download.get(){
-    Some(item)=>view!{<div class="summary">{item.summary}</div><ResourceEditor save=item.save filename=item.edited_name/><a class="original" href=item.url download=item.name>"Download unchanged copy ↓"</a><button on:click=move |_|clear()>"Close file"</button>}.into_any(),
-    None=>view!{<label class="picker">"Open save file"<input type="file" accept=".sav" disabled=busy on:change=select/></label><footer>".sav files · Up to 8 MiB"</footer>}.into_any()
-    }}
-    </section>
-    <aside>"Experimental · Keep a backup. Game compatibility is unverified."</aside>
-    </main>
+        <header><div class="bar"><strong><i aria-hidden="true"></i>"Vault Editor"</strong><small>"Local only"</small></div></header>
+        <main>
+        {move ||match download.get(){
+            Some(item)=>view!{
+                <div class="file">
+                    <div><small>{if item.demo{"DEMO · SAMPLE DATA"}else{"VERIFIED SAVE"}}</small><h1>{item.summary}</h1></div>
+                    <button on:click=move |_|clear()>"Close file"</button>
+                </div>
+                <Workspace save=item.save filename=item.edited_name demo=item.demo/>
+                {(!item.demo).then(||view!{<a class="original" href=item.url download=item.name>"Download unchanged copy ↓"</a>})}
+            }.into_any(),
+            None=>view!{
+                <section class="landing">
+                    <div class="intro">
+                        <small>"FALLOUT SHELTER"</small>
+                        <h1>"Edit your vault."</h1>
+                        <p>"Manage resources, dwellers and inventory. Review your edits and download a separate save."</p>
+                        <div class="actions">
+                            <label class="picker primary">"Open save file"<input type="file" accept=".sav" disabled=busy on:change=select/></label>
+                            <button on:click=demo disabled=busy>"Try demo →"</button>
+                        </div>
+                        <div class="hint">".sav files · Up to 8 MiB"</div>
+                        <div role="status">{status}</div>
+                    </div>
+                    <img alt="" src="desert.svg"/>
+                </section>
+            }.into_any()
+        }}
+        <footer><span>"Your save stays on this device."</span><span>"Experimental · Keep a backup before playing."</span></footer>
+        </main>
     }
 }
 fn main() {

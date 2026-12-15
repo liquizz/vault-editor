@@ -107,22 +107,6 @@ pub fn panel(people: People, invalidate: impl Fn() + Copy + Send + 'static) -> i
         }
     })
     };
-    let preview = move || {
-        people
-            .drafts
-            .get()
-            .into_iter()
-            .map(|((id, label), value)| {
-                let field = roster.with_value(|r| r[&id].field(label).unwrap().clone());
-                let after = field
-                    .normalize(&value)
-                    .unwrap_or_else(|| "Invalid value".into());
-                view! {<button class="change" on:click=move |_|{
-                    selected.set(Some(id));search.set(String::new());
-                }>{format!("#{id} {label} · {} → {after}",field.value)}</button>}
-            })
-            .collect_view()
-    };
     view! {
         <fieldset class="roster">
         <legend>{format!("Dwellers · {}",roster.with_value(|r|r.len()))}</legend>
@@ -130,7 +114,7 @@ pub fn panel(people: People, invalidate: impl Fn() + Copy + Send + 'static) -> i
             prop:value=move ||search.get() on:input=move |ev|search.set(event_target_value(&ev))/>
         <div class="matches">{results}</div>
         {detail}
-        <div class="pending">{preview}</div>
+
         </fieldset>
     }
 }

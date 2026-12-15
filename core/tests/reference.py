@@ -79,3 +79,21 @@ for name, items, caps, first in [
     encrypted = check_output(['openssl', 'enc', '-aes-256-cbc', '-K', key.hex(),
                               '-iv', iv.hex()], input=json.dumps(data, separators=(',', ':')).encode())
     Path(__file__).with_name(name + '.b64').write_bytes(b64encode(encrypted))
+
+# Fictional, intentionally incomplete preview. Never install it in the game.
+demo_people = []
+for i, (first, last) in enumerate([("Ada", "Park"), ("Miles", "Chen"), ("Pia", "West"),
+                                    ("Eli", "Lane"), ("Luz", "Vega"), ("Theo", "Bell")]):
+    person = json.loads(json.dumps(people[0]))
+    person.update(name=first, lastName=last, serializeId=i + 1)
+    person["experience"]["currentLevel"] = i + 5
+    person["happiness"]["happinessValue"] = 95 - 4*i
+    demo_people.append(person)
+demo = {"vault": {"storage": {"resources": dict(Nuka=12540, Food=328, Water=240,
+        Energy=410, StimPack=23, RadAway=14, NukaColaQuantum=18)},
+        "inventory": {"items": [toy]*4 + [outfit]*2 + [stock_item("DeskFan")]*3
+                       + [stock_item("Globe"), unique]}},
+        "dwellers": {"dwellers": demo_people}}
+encrypted = check_output(['openssl', 'enc', '-aes-256-cbc', '-K', key.hex(),
+                          '-iv', iv.hex()], input=json.dumps(demo).encode())
+Path(__file__).with_name('demo.b64').write_bytes(b64encode(encrypted))

@@ -32,7 +32,22 @@ const { chromium } = require("playwright"),
       assert.deepEqual(requests, []);
       console.log("Passed");
     }
-    // editor tests
+    const go = (name) =>
+      p.locator("nav").getByRole("button", { name, exact: true }).click();
+    await p.getByText("Try demo", { exact: false }).click();
+    await p.locator(".metric").first().click();
+    await p.locator("#caps").fill("443");
+    await go("Inventory");
+    await p.getByLabel("Add one Toy Car").click();
+    await go("Overview");
+    assert.equal(await p.locator(".totals b").last().innerText(), "12");
+    assert.equal(await p.locator(".metric b").first().innerText(), "443");
+    await p.locator(".review .change").first().click();
+    await p.getByText("Verify changes").click();
+    await p.getByText(/Demo changes verified/).waitFor();
+    assert.equal(await p.locator("a[download]").count(), 0);
+    await p.getByText("Close file").click();
+    console.log("Demo passed");
 
     await p.setInputFiles("input", {
       name: "Vault2.sav",
@@ -40,6 +55,7 @@ const { chromium } = require("playwright"),
       buffer: fs.readFileSync("core/tests/caps.b64"),
     });
     const caps = p.locator("#caps");
+    await go("Resources");
     await caps.waitFor();
     assert.equal(await caps.inputValue(), "8287");
     const verify = p.getByText("Verify changes");
@@ -75,6 +91,7 @@ const { chromium } = require("playwright"),
       mimeType: "application/octet-stream",
       buffer: fs.readFileSync("core/tests/resources.b64"),
     });
+    await go("Resources");
     await caps.waitFor();
     const update = {
       food: "0",
@@ -119,12 +136,15 @@ const { chromium } = require("playwright"),
       mimeType: "application/octet-stream",
       buffer: fs.readFileSync("core/tests/roster.b64"),
     });
+    await go("Dwellers");
     const search = p.getByLabel("Search dwellers");
     await search.fill("alex");
     assert.equal(await p.locator(".matches button").count(), 2);
     await search.fill("#9");
     await p.locator(".matches button").click();
+    await go("Resources");
     await caps.fill("42");
+    await go("Dwellers");
     for (const [field, value] of Object.entries({
       "First-name": 'Mări "Ana"',
       Level: "5",
@@ -168,6 +188,7 @@ const { chromium } = require("playwright"),
       mimeType: "application/octet-stream",
       buffer: fs.readFileSync("core/tests/inventory.b64"),
     });
+    await go("Inventory");
     const query = p.getByLabel("Search inventory");
     const category = p.getByLabel("Item category");
     const toy = p.getByLabel("Toy Car quantity");
@@ -186,10 +207,13 @@ const { chromium } = require("playwright"),
     await p.getByText("Hide catalog").click();
     await query.fill("");
     assert.equal(await toy.inputValue(), "3");
+    await go("Resources");
     await caps.fill("42");
+    await go("Dwellers");
     await p.locator(".matches button").click();
     await p.locator("#person-2-First-name").fill("Sam");
     await p.getByText("5 changes").waitFor();
+    assert.equal(await p.locator(".review .change").count(), 5);
     assert(
       await p.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
