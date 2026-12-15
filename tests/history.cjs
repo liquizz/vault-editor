@@ -1,12 +1,13 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 
-module.exports = async function history(page, requests) {
+module.exports = async function history(page, requests, reloadPage) {
   const reload = async () => {
     assert.deepEqual(requests, []);
-    await page.reload();
+    await reloadPage();
     await page.locator(".history").waitFor();
     await page.evaluate(() => document.fonts.ready);
+    await page.locator(".landing img").evaluate((img) => img.decode());
     requests.length = 0;
   };
   const file = fs.readFileSync("core/tests/caps.b64");

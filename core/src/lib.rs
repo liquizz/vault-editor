@@ -163,6 +163,42 @@ impl Save {
                 edits.push(field.edit(input).ok_or(Error::InvalidDweller)?);
             }
         }
+        self.resource_edits(changes, &mut edits)?;
+        // Copy untouched spans verbatim. Replacement lengths may differ.
+        edits.sort_by_key(|(range, _)| range.start);
+        let mut plain = Vec::with_capacity(self.plain.len());
+        let mut cursor = 0;
+        for (range, value) in edits {
+            plain.extend_from_slice(&self.plain[cursor..range.start]);
+            plain.extend_from_slice(value.as_bytes());
+            cursor = range.end;
+        }
+        plain.extend_from_slice(&self.plain[cursor..]);
+        self.verify_inventory(&plain, stock)?;
+        self.verify_dwellers(&plain, people)?;
+        Self::verify_resources(&plain, changes)?;
+        let key = key();
+        let ciphertext = cbc::Encryptor::<Aes256>::new((&key).into(), IV.into())
+            .encrypt_padded_vec_mut::<Pkcs7>(&plain);
+        let file = STANDARD.encode(ciphertext).into_bytes();
+        if file.len() > MAX_BYTES {
+            return Err(Error::Size);
+        }
+        if decrypt(&file, &key)? != plain {
+            return Err(Error::Verification);
+        }
+        Ok(CopyResult {
+            file,
+            sections: self.sections,
+            json_bytes: plain.len(),
+        })
+    }
+
+    fn resource_edits(
+        &self,
+        changes: &Changes,
+        edits: &mut Vec<(std::ops::Range<usize>, String)>,
+    ) -> Result<(), Error> {
         for (&kind, input) in changes {
             let field = self.fields.get(&kind).ok_or(Error::InvalidResource(kind))?;
             let mut value = kind.normalize(input).ok_or(Error::InvalidResource(kind))?;
@@ -181,18 +217,12 @@ impl Save {
             }
             edits.push((field.range.clone(), value));
         }
-        // Copy untouched spans verbatim. Replacement lengths may differ.
-        edits.sort_by_key(|(range, _)| range.start);
-        let mut plain = Vec::with_capacity(self.plain.len());
-        let mut cursor = 0;
-        for (range, value) in edits {
-            plain.extend_from_slice(&self.plain[cursor..range.start]);
-            plain.extend_from_slice(value.as_bytes());
-            cursor = range.end;
-        }
-        plain.extend_from_slice(&self.plain[cursor..]);
+        Ok(())
+    }
+
+    fn verify_inventory(&self, plain: &[u8], stock: &InventoryChanges) -> Result<(), Error> {
         if !stock.is_empty() {
-            let actual = inventory::Inventory::locate(&plain).ok_or(Error::Verification)?;
+            let actual = inventory::Inventory::locate(plain).ok_or(Error::Verification)?;
             for (&idx, &target) in stock {
                 let item = &self.inventory()[idx];
                 let qty = actual
@@ -205,8 +235,12 @@ impl Save {
                 }
             }
         }
+        Ok(())
+    }
+
+    fn verify_dwellers(&self, plain: &[u8], people: &DwellerChanges) -> Result<(), Error> {
         if !people.is_empty() {
-            let roster = dwellers::locate(&plain).ok_or(Error::Verification)?;
+            let roster = dwellers::locate(plain).ok_or(Error::Verification)?;
             for (&(id, label), input) in people {
                 let actual = roster
                     .get(&id)
@@ -222,29 +256,19 @@ impl Save {
                 }
             }
         }
+        Ok(())
+    }
+
+    fn verify_resources(plain: &[u8], changes: &Changes) -> Result<(), Error> {
         if !changes.is_empty() {
-            let actual = resources::locate(&plain);
+            let actual = resources::locate(plain);
             for (&kind, input) in changes {
                 if actual.get(&kind).map(|f| &f.value) != kind.normalize(input).as_ref() {
                     return Err(Error::Verification);
                 }
             }
         }
-        let key = key();
-        let ciphertext = cbc::Encryptor::<Aes256>::new((&key).into(), IV.into())
-            .encrypt_padded_vec_mut::<Pkcs7>(&plain);
-        let file = STANDARD.encode(ciphertext).into_bytes();
-        if file.len() > MAX_BYTES {
-            return Err(Error::Size);
-        }
-        if decrypt(&file, &key)? != plain {
-            return Err(Error::Verification);
-        }
-        Ok(CopyResult {
-            file,
-            sections: self.sections,
-            json_bytes: plain.len(),
-        })
+        Ok(())
     }
 }
 

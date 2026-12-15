@@ -82,32 +82,40 @@ impl Attribute {
     }
 }
 
+fn attribute(
+    label: &'static str,
+    token: &str,
+    bounds: Option<(f64, f64)>,
+    base: usize,
+) -> Option<Attribute> {
+    let (value, hint) = match (serde_json::from_str::<Value>(token).ok()?, bounds) {
+        (Value::String(s), None) => (s, "Up to 32 characters".to_owned()),
+        (Value::Number(n), Some((min, max))) => {
+            let n = n.as_f64()?;
+            if !(min..=max).contains(&n)
+                || (!matches!(label, "Health" | "Happiness") && n.fract() != 0.)
+            {
+                return None;
+            }
+            (n.to_string(), format!("{min}–{max}"))
+        }
+        _ => return None,
+    };
+    let start = token.as_ptr() as usize - base;
+    Some(Attribute {
+        label,
+        value,
+        hint,
+        bounds,
+        range: start..start + token.len(),
+    })
+}
+
 fn parse(person: Object<'_>, base: usize) -> Option<Dweller> {
     let id = serde_json::from_str(person.raw("serializeId")?).ok()?;
     let mut fields = Vec::new();
     let mut add = |label, token: Option<&str>, bounds: Option<(f64, f64)>| {
-        let token = token?;
-        let (value, hint) = match (serde_json::from_str::<Value>(token).ok()?, bounds) {
-            (Value::String(s), None) => (s, "Up to 32 characters".to_owned()),
-            (Value::Number(n), Some((min, max))) => {
-                let n = n.as_f64()?;
-                if !(min..=max).contains(&n)
-                    || (!matches!(label, "Health" | "Happiness") && n.fract() != 0.)
-                {
-                    return None;
-                }
-                (n.to_string(), format!("{min}–{max}"))
-            }
-            _ => return None,
-        };
-        let start = token.as_ptr() as usize - base;
-        fields.push(Attribute {
-            label,
-            value,
-            hint,
-            bounds,
-            range: start..start + token.len(),
-        });
+        fields.push(attribute(label, token?, bounds, base)?);
         Some(())
     };
     add("First name", person.raw("name"), None)?;

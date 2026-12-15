@@ -475,6 +475,7 @@ fieldset,
   margin-bottom: 16px;
 }
 .review > strong {
+  font-size: 15px;
   color: var(--green);
 }
 .review p,
@@ -533,6 +534,8 @@ legend {
 }
 input,
 select {
+  border-radius: 0;
+  caret-color: var(--green);
   width: 100%;
   min-width: 0;
   color: var(--bright);
@@ -589,6 +592,7 @@ input[aria-invalid="true"] + .hint,
   max-height: 400px;
 }
 .stock-row {
+  font-size: 15px;
   border-top: 1px solid var(--line);
   padding: 12px 0;
   overflow-wrap: anywhere;
@@ -621,9 +625,6 @@ input[aria-invalid="true"] + .hint,
 .review-head h3 {
   font-size: 24px;
 }
-.review > strong {
-  font-size: 15px;
-}
 .change,
 .matches button {
   font: 15px/1.5 var(--mono);
@@ -642,17 +643,9 @@ input::placeholder {
   color: var(--muted);
   opacity: 0.85;
 }
-input,
-select {
-  border-radius: 0;
-  caret-color: var(--green);
-}
 .roster h2 {
   font-size: 29px;
   text-transform: none;
-}
-.stock-row {
-  font-size: 15px;
 }
 .banner h2 {
   font-size: 46px;

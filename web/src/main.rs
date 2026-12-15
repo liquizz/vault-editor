@@ -66,6 +66,37 @@ fn blob_url(bytes: &[u8]) -> Result<String, &'static str> {
     Url::create_object_url_with_blob(&blob).map_err(|_| "Download unavailable in this browser.")
 }
 
+fn resource_changes(
+    original: StoredValue<Changes>,
+    drafts: RwSignal<Changes>,
+) -> Memo<Option<Changes>> {
+    Memo::new(move |_| {
+        let mut edits = Changes::new();
+        for (kind, input) in drafts.get() {
+            let value = kind.normalize(&input)?;
+            if original.with_value(|values| values[&kind] != value) {
+                edits.insert(kind, value);
+            }
+        }
+        Some(edits)
+    })
+}
+
+fn change_count(
+    people: roster::People,
+    stock: inventory::Stock,
+    changes: Memo<Option<Changes>>,
+) -> Option<usize> {
+    if !people.valid() {
+        return None;
+    }
+    let item_count = stock.edits()?.len();
+    changes.with(|e| {
+        e.as_ref()
+            .map(|c| c.len() + item_count + people.drafts.with(|d| d.len()))
+    })
+}
+
 #[component]
 fn Workspace(
     save: Arc<Save>,
@@ -198,42 +229,25 @@ fn Workspace(
             <span>{label}</span><b>{move||drafts.with(|d|kind.normalize(&d[&kind]).unwrap_or_else(||"—".into()))}</b>
         </button>}
     }).collect_view();
-    let changes = Memo::new(move |_| {
-        let mut edits = Changes::new();
-        for (kind, input) in drafts.get() {
-            let value = kind.normalize(&input)?;
-            if original.with_value(|values| values[&kind] != value) {
-                edits.insert(kind, value);
-            }
-        }
-        Some(edits)
-    });
-    let count = move || {
-        if !people.valid() {
-            return None;
-        }
-        let item_count = stock.edits()?.len();
-        changes.with(|e| {
-            e.as_ref()
-                .map(|c| c.len() + item_count + people.drafts.with(|d| d.len()))
-        })
-    };
+    let changes = resource_changes(original, drafts);
+    let count = move || change_count(people, stock, changes);
     let prepare_edit = move |_| {
-        if let Some(edits) = changes.get().filter(|_| count().is_some_and(|n| n > 0)) {
-            let Some(items) = stock.edits() else { return };
-            match save
-                .export_with_inventory(&edits, &people.drafts.get(), &items)
-                .ok()
-                .and_then(|copy| blob_url(&copy.file).ok().map(|url| (url, copy.file.into())))
-            {
-                Some(url) => {
-                    play(Cue::Verified);
-                    link.set(Some(url))
-                }
-                None => {
-                    play(Cue::Error);
-                    error.set(true)
-                }
+        let Some(edits) = changes.get().filter(|_| count().is_some_and(|n| n > 0)) else {
+            return;
+        };
+        let Some(items) = stock.edits() else { return };
+        match save
+            .export_with_inventory(&edits, &people.drafts.get(), &items)
+            .ok()
+            .and_then(|copy| blob_url(&copy.file).ok().map(|url| (url, copy.file.into())))
+        {
+            Some(url) => {
+                play(Cue::Verified);
+                link.set(Some(url))
+            }
+            None => {
+                play(Cue::Error);
+                error.set(true)
             }
         }
     };

@@ -127,6 +127,47 @@ async fn load(id: u32, name: String) -> Result<Download, &'static str> {
     Ok(item)
 }
 
+fn refresh(
+    rows: RwSignal<Vec<Revision>>,
+    message: RwSignal<&'static str>,
+    set_busy: WriteSignal<bool>,
+) {
+    set_busy.set(true);
+    message.set("Reading history…");
+    spawn_local(async move {
+        match revisions().await {
+            Ok(items) => {
+                message.set(if items.is_empty() {
+                    "No saved revisions."
+                } else {
+                    ""
+                });
+                rows.set(items);
+            }
+            Err(_) => message.set("History unavailable. You can still open and download files."),
+        }
+        set_busy.set(false);
+    });
+}
+
+fn delete_revision(
+    id: u32,
+    rows: RwSignal<Vec<Revision>>,
+    message: RwSignal<&'static str>,
+    set_busy: WriteSignal<bool>,
+) {
+    set_busy.set(true);
+    spawn_local(async move {
+        if remove(id).await.is_ok() {
+            rows.update(|items| items.retain(|r| r.id != id));
+            message.set("Revision deleted.");
+        } else {
+            message.set("Could not delete this revision. Try again.");
+        }
+        set_busy.set(false);
+    });
+}
+
 #[component]
 pub fn History(
     busy: ReadSignal<bool>,
@@ -156,24 +197,7 @@ pub fn History(
         if !visible.get_untracked() {
             return;
         }
-        set_busy.set(true);
-        message.set("Reading history…");
-        spawn_local(async move {
-            match revisions().await {
-                Ok(items) => {
-                    message.set(if items.is_empty() {
-                        "No saved revisions."
-                    } else {
-                        ""
-                    });
-                    rows.set(items);
-                }
-                Err(_) => {
-                    message.set("History unavailable. You can still open and download files.")
-                }
-            }
-            set_busy.set(false);
-        });
+        refresh(rows, message, set_busy);
     };
     let entry = move |row: Revision| {
         let id = row.id;
@@ -203,16 +227,7 @@ pub fn History(
                 return;
             }
             clear();
-            set_busy.set(true);
-            spawn_local(async move {
-                if remove(id).await.is_ok() {
-                    rows.update(|items| items.retain(|r| r.id != id));
-                    message.set("Revision deleted.");
-                } else {
-                    message.set("Could not delete this revision. Try again.");
-                }
-                set_busy.set(false);
-            });
+            delete_revision(id, rows, message, set_busy);
         };
         view! {
             <li>

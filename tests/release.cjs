@@ -13,11 +13,31 @@ async function check(engine) {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     const input = page.locator("input[type=file]");
+    const collect = engine === chromium && process.env.COLLECT_COVERAGE === "1";
+    const entries = [];
+    if (collect) await page.coverage.startJSCoverage();
+    const reload = async () => {
+      // Capture each document before Chromium discards its execution context.
+      if (collect) {
+        entries.push(...(await page.coverage.stopJSCoverage()));
+        await page.coverage.startJSCoverage();
+      }
+      await page.reload();
+    };
     await page.goto(process.env.VAULT_URL || "http://127.0.0.1:8517/");
     await input.waitFor({ state: "attached" });
     await page.evaluate(() => document.fonts.ready);
+    await page.locator(".landing img").evaluate((img) => img.decode());
     const requests = [];
+    // The local HTTP server may revalidate the shared landing and banner image.
+    const emblem = new URL("vault.svg", page.url()).href;
     page.context().on("request", (r) => {
+      if (
+        r.method() === "GET" &&
+        r.resourceType() === "image" &&
+        r.url() === emblem
+      )
+        return;
       if (!r.url().startsWith("blob:")) requests.push(r.url());
     });
     const open = async (buffer) => {
@@ -88,9 +108,13 @@ async function check(engine) {
     assert(await verify.isDisabled());
     assert.deepEqual(requests, []);
     await page.getByText("Close file").tap();
-    await require("./history.cjs")(page, requests);
+    await require("./history.cjs")(page, requests, reload);
     assert.deepEqual(requests, []);
     assert.deepEqual(errors, []);
+    if (collect) {
+      entries.push(...(await page.coverage.stopJSCoverage()));
+      await require("./coverage.cjs")(entries);
+    }
     console.log(engine.name() + " release workflow passed");
   } finally {
     await browser.close();

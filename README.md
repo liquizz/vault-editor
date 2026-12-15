@@ -119,4 +119,6 @@ The **SonarQube quality gate** job runs in CI on pushes to main and manual runs 
 - `SONAR_HOST_URL` holds the server base URL.
 - `SONAR_TOKEN` holds a project analysis token with Execute Analysis permission.
 
+CI collects JavaScript coverage from Chromium during the release suite. Run `COLLECT_COVERAGE=1 node tests/release.cjs` against a local build to reproduce `coverage/lcov.info`. The report merges execution of `web/src/history.js` across reloads. Rust tests run separately and are outside this JavaScript coverage report.
+
 The scanner waits up to five minutes for the submitted analysis. Missing secrets, scan errors, a timeout or a failing gate fail CI and block Pages deployment. The last successful deployment stays live. Manual runs check the gate without deploying.

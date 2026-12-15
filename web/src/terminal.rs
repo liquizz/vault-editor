@@ -14,6 +14,25 @@ fn completion(commands: &[&str], typed: &str) -> Option<String> {
     })
 }
 
+fn run_command(cmd: &str, commands: &[&str], message: RwSignal<String>, dispatch: impl Fn(&str)) {
+    if let Some(name) = commands.iter().find(|name| name.eq_ignore_ascii_case(cmd)) {
+        message.set(String::new());
+        if !matches!(*name, "demo" | "open") {
+            play(Cue::Confirm);
+        }
+        dispatch(name);
+    } else {
+        let prefix = if cmd == "help" || cmd.is_empty() {
+            play(Cue::Confirm);
+            "Commands"
+        } else {
+            play(Cue::Error);
+            "Unknown command. Try"
+        };
+        message.set(format!("{prefix}  /  {}", commands.join("  ·  ")));
+    }
+}
+
 /// Only dispatch local UI actions. Nothing typed here is sent to a shell.
 pub fn prompt(commands: Vec<&'static str>, dispatch: impl Fn(&str) + 'static) -> impl IntoView {
     let entry = NodeRef::<leptos::html::Input>::new();
@@ -66,22 +85,7 @@ pub fn prompt(commands: Vec<&'static str>, dispatch: impl Fn(&str) + 'static) ->
         input.set_value("");
         ghost.set(None);
         let commands = options.get_value();
-        if let Some(name) = commands.iter().find(|name| name.eq_ignore_ascii_case(&cmd)) {
-            message.set(String::new());
-            if !matches!(*name, "demo" | "open") {
-                play(Cue::Confirm);
-            }
-            dispatch(name);
-        } else {
-            let prefix = if cmd == "help" || cmd.is_empty() {
-                play(Cue::Confirm);
-                "Commands"
-            } else {
-                play(Cue::Error);
-                "Unknown command. Try"
-            };
-            message.set(format!("{prefix}  /  {}", commands.join("  ·  ")));
-        }
+        run_command(&cmd, &commands, message, &dispatch);
     };
     view! {
         <form class="prompt" on:submit=run>
