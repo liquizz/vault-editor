@@ -87,7 +87,8 @@ footer,
 .bar {
   height: 74px;
 }
-.bar strong {
+.bar .brand {
+  padding: 0;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -194,7 +195,7 @@ nav [aria-pressed="true"],
   padding: 13px 20px;
   font-size: 25px;
 }
-.bar button {
+.bar button:where([aria-pressed]) {
   font-size: 20px;
   padding: 8px;
 }
@@ -740,7 +741,7 @@ a.primary:hover,
     height: 58px;
     gap: 5px;
   }
-  .bar strong {
+  .bar .brand {
     font-size: 24px;
     gap: 8px;
   }
@@ -968,7 +969,7 @@ a.primary:hover,
   }
 }
 @media (max-width: 360px) {
-  .bar strong {
+  .bar .brand {
     font-size: 21px;
   }
   .bar i {
@@ -1031,4 +1032,34 @@ a.primary:hover,
     max-width: 560px;
     margin-inline: auto;
   }
+}
+
+.discard {
+  width: min(460px, 92%);
+  padding: 0;
+  color: var(--green);
+  background: var(--base);
+  border: 1px solid var(--green);
+  box-shadow: 0 0 28px #77ff8026;
+}
+.discard::backdrop {
+  background: #010803d9;
+}
+.discard-body {
+  padding: clamp(16px, 5vw, 28px);
+}
+.discard h2 {
+  font-size: clamp(30px, 8vw, 40px);
+  margin: 0 0 12px;
+}
+.discard form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
+}
+.discard button {
+  flex: 1 0 auto;
+  font-size: 22px;
+  border: 1px solid var(--green);
 }

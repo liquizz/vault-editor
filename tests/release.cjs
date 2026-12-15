@@ -28,6 +28,12 @@ async function check(engine) {
     await input.waitFor({ state: "attached" });
     await page.evaluate(() => document.fonts.ready);
     await page.locator(".landing img").evaluate((img) => img.decode());
+    await page.locator('link[rel="icon"]').evaluate(async (el) => {
+      const icon = new Image();
+      icon.src = el.href;
+      await icon.decode();
+    });
+    const home = page.locator("header .brand");
     const requests = [];
     // The local HTTP server may revalidate the shared landing and banner image.
     const emblem = new URL("vault.svg", page.url()).href;
@@ -81,6 +87,9 @@ async function check(engine) {
     );
     const verify = page.getByText("Verify changes");
     assert(await verify.isDisabled());
+    await home.tap();
+    await page.getByText("Keep editing").tap();
+    assert.equal(await caps.inputValue(), "1000000");
     await caps.fill("300");
     await page.getByText("Reset all").tap();
     assert.equal(await caps.inputValue(), "8287");
@@ -101,13 +110,13 @@ async function check(engine) {
       bytes = fs.readFileSync(await download.path());
       assert.deepEqual(bytes, fs.readFileSync("core/tests/edited.b64"));
     }
-    await page.getByText("Close file").tap();
+    await home.tap();
     await open(bytes);
     await resources.tap();
     assert.equal(await caps.inputValue(), "42");
     assert(await verify.isDisabled());
     assert.deepEqual(requests, []);
-    await page.getByText("Close file").tap();
+    await home.tap();
     await require("./history.cjs")(page, requests, reload);
     assert.deepEqual(requests, []);
     assert.deepEqual(errors, []);

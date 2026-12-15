@@ -103,6 +103,7 @@ fn Workspace(
     filename: String,
     demo: bool,
     history: history::Session,
+    dirty: RwSignal<bool>,
 ) -> impl IntoView {
     use Resource::*;
     let groups = [
@@ -147,7 +148,9 @@ fn Workspace(
         }
     };
     on_cleanup(release);
+    let saved = RwSignal::new(false);
     let invalidate = move || {
+        saved.set(false);
         release();
         link.set(None);
         error.set(false);
@@ -231,6 +234,7 @@ fn Workspace(
     }).collect_view();
     let changes = resource_changes(original, drafts);
     let count = move || change_count(people, stock, changes);
+    Effect::new(move |_| dirty.set(count() != Some(0) && !saved.get()));
     let prepare_edit = move |_| {
         let Some(edits) = changes.get().filter(|_| count().is_some_and(|n| n > 0)) else {
             return;
@@ -326,7 +330,7 @@ fn Workspace(
                 disabled=move ||count().is_none_or(|n|n==0)>"Verify changes"</button>
             {move ||link.get().map(|(url,bytes)| if demo{
                 view!{<p role="status">"Demo changes verified. Open your own save to download a copy."</p>}.into_any()
-            }else{view!{<a class="primary" href=url download=filename.clone()>"Download edited copy ↓"</a>{history.button(filename.clone(),bytes,false)}}.into_any()})}
+            }else{view!{<a class="primary" href=url download=filename.clone() on:click=move |_|saved.set(true)>"Download edited copy ↓"</a>{history.button(filename.clone(),bytes,Some(saved))}}.into_any()})}
             {move ||error.get().then(||view!{<p role="alert">"Export failed. Try another value."</p>})}
         </aside>
         </div>
@@ -350,12 +354,28 @@ fn App() -> impl IntoView {
     let (download, set_download) = signal(None::<Download>);
     let (status, set_status) = signal(String::new());
     let (busy, set_busy) = signal(false);
+    let dirty = RwSignal::new(false);
+    let dialog = NodeRef::<leptos::html::Dialog>::new();
+    let screen = NodeRef::<leptos::html::Div>::new();
     let clear = move || {
+        dirty.set(false);
+        if let Some(el) = screen.get_untracked() {
+            el.set_scroll_top(0);
+        }
         if let Some(old) = download.get_untracked() {
             let _ = Url::revoke_object_url(&old.url);
         }
         set_download.set(None);
         set_status.set(String::new());
+    };
+    let home = move |_| {
+        if dirty.get_untracked() {
+            play(Cue::Error);
+            let _ = dialog.get_untracked().unwrap().show_modal();
+        } else {
+            play(Cue::Close);
+            clear();
+        }
     };
     let demo = move || match open_bytes(
         include_bytes!("../../core/tests/demo.b64"),
@@ -400,9 +420,22 @@ fn App() -> impl IntoView {
     };
     view! {
         <div class="terminal" class:crt=move||crt.get()>
-        <div class="screen">
+        <dialog node_ref=dialog class="discard" aria-labelledby="discard-title" aria-describedby="discard-detail">
+            <div class="titlebar"><span>"Session warning"</span><span aria-hidden="true">"[ ! ]"</span></div>
+            <div class="discard-body">
+                <h2 id="discard-title">"Discard changes?"</h2>
+                <p id="discard-detail">"Returning to the main screen will discard your unsaved edits. Your original file and saved history will stay intact."</p>
+                <form method="dialog">
+                    <button class="primary" autofocus>"Keep editing"</button>
+                    <button on:click=move |_|{play(Cue::Close);clear()}>"Discard changes"</button>
+                </form>
+            </div>
+        </dialog>
+        <div class="screen" node_ref=screen>
         <header><div class="bar">
-            <strong><i aria-hidden="true">">_"</i>"Vault Editor"</strong>
+            <button class="brand" title="Return to main screen" disabled=busy on:click=home>
+                <i aria-hidden="true">">_"</i>"Vault Editor"
+            </button>
             <small>"Local only"</small>
             <button class="sound-toggle" aria-label="Terminal sounds" aria-pressed=move||sound.get().to_string()
                 on:click=move |_|sound.set(audio::toggle())>{move||if sound.get(){"[ SOUND ON ]"}else{"[ SOUND OFF ]"}}</button>
@@ -414,10 +447,10 @@ fn App() -> impl IntoView {
             Some(item)=>{let history=history::Session::new(item.revision); view!{
                 <div class="file">
                     <div><small>{if item.demo{"DEMO · SAMPLE DATA"}else{"VERIFIED SAVE"}}</small><h1>{item.summary.clone()}</h1></div>
-                    <button on:click=move |_|{play(Cue::Close);clear()}>"Close file"</button>
+                    <button on:click=home>"Close file"</button>
                 </div>
-                <Workspace save=item.save filename=item.edited_name demo=item.demo history=history/>
-                {(!item.demo).then(||view!{<a class="original" href=item.url download=item.name>"Download unchanged copy ↓"</a>{history.button(item.summary,item.bytes,true)}})}
+                <Workspace save=item.save filename=item.edited_name demo=item.demo history=history dirty=dirty/>
+                {(!item.demo).then(||view!{<a class="original" href=item.url download=item.name>"Download unchanged copy ↓"</a>{history.button(item.summary,item.bytes,None)}})}
             }.into_any()},
             None=>view!{
                 <section class="landing">

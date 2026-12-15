@@ -47,8 +47,13 @@ impl Session {
         }
     }
 
-    pub fn button(self, name: String, bytes: Arc<[u8]>, original: bool) -> impl IntoView {
-        let saved = if original {
+    pub fn button(
+        self,
+        name: String,
+        bytes: Arc<[u8]>,
+        edited: Option<RwSignal<bool>>,
+    ) -> impl IntoView {
+        let saved = if edited.is_none() {
             self.parent
         } else {
             RwSignal::new(None)
@@ -64,7 +69,12 @@ impl Session {
                 match store(name, parent, bytes).await {
                     Ok(id) => {
                         play(Cue::Verified);
-                        saved.try_set(id.as_f64().map(|n| n as u32));
+                        // A newer draft may have replaced this verified copy while writing.
+                        if saved.try_set(id.as_f64().map(|n| n as u32)).is_none()
+                            && let Some(flag) = edited
+                        {
+                            flag.try_set(true);
+                        }
                         message.try_set("");
                     }
                     Err(_) => {
@@ -78,7 +88,7 @@ impl Session {
         view! {
             <div class="archive">
                 <button hidden=move||saved.get().is_some() disabled=move||self.writing.get() on:click=save>
-                    {if original {"Save original to history"} else {"Save edit to history"}}
+                    {if edited.is_none() {"Save original to history"} else {"Save edit to history"}}
                 </button>
                 <div role="status">{move||saved.get().map_or_else(||message.get().to_owned(),|id|format!("Local revision #{id} · View history after closing"))}</div>
                 <p class="note" hidden=move||saved.get().is_some()>{NOTICE}</p>

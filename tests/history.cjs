@@ -28,6 +28,7 @@ module.exports = async function history(page, requests, reloadPage) {
   await open();
   await edit();
   await close();
+  await page.getByRole("button", { name: "Discard changes" }).click();
   assert.deepEqual(
     await page.evaluate(async () =>
       (await indexedDB.databases()).map((row) => row.name),
@@ -48,6 +49,7 @@ module.exports = async function history(page, requests, reloadPage) {
   await page.locator("#caps").fill("43");
   assert.equal(await page.getByText("Save edit to history").count(), 0);
   await close();
+  await page.getByRole("button", { name: "Discard changes" }).click();
   await list();
   const child = rows.first();
   await child.getByText(/From #1/).waitFor();

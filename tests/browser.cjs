@@ -25,6 +25,9 @@ const { chromium } = require("playwright"),
     const played = () => p.evaluate(() => window.cues.length);
     assert.equal(await played(), 0);
     await sound.click();
+    await p.locator("#command").fill("demo");
+    await p.locator("header .brand").click();
+    assert.equal(await p.locator("#command").inputValue(), "");
     assert.equal(await sound.getAttribute("aria-pressed"), "false");
     await p.reload();
     await sound.waitFor();
@@ -202,7 +205,21 @@ const { chromium } = require("playwright"),
     await p.getByText("Verify changes").click();
     await p.getByText(/Demo changes verified/).waitFor();
     assert.equal(await p.locator("a[download]").count(), 0);
-    await p.getByText("Close file").click();
+    const home = p.locator("header .brand");
+    const dialog = p.getByRole("dialog");
+    await home.click();
+    await dialog.waitFor();
+    assert(
+      await dialog
+        .getByText("Keep editing")
+        .evaluate((el) => el === document.activeElement),
+    );
+    await p.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await p.getByText(/Demo changes verified/).waitFor();
+    await home.click();
+    await dialog.getByRole("button", { name: "Discard changes" }).click();
+    await p.locator(".landing").waitFor();
     console.log("Demo passed");
 
     await p.setInputFiles("input[type=file]", {
@@ -240,6 +257,7 @@ const { chromium } = require("playwright"),
     await caps.fill("43");
     assert.equal(await edited.count(), 0);
     await p.getByText("Close file").click();
+    await dialog.getByRole("button", { name: "Discard changes" }).click();
     assert.deepEqual(requests, []);
     console.log("Caps workflow passed");
     await p.setInputFiles("input[type=file]", {

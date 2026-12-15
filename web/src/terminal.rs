@@ -94,7 +94,7 @@ pub fn prompt(commands: Vec<&'static str>, dispatch: impl Fn(&str) + 'static) ->
                 <div class="ghost" aria-hidden="true">{move||ghost.get().map(|(typed,suffix)|view!{
                     <span>{typed}</span><b>{suffix}</b>
                 })}</div>
-                <input id="command" node_ref=entry aria-label="Terminal command" placeholder="Type help for commands"
+                <input id="command" prop:value="" node_ref=entry aria-label="Terminal command" placeholder="Type help for commands"
                     autocomplete="off" aria-autocomplete="inline" spellcheck="false" autocapitalize="off"
                     on:input=move |_|{message.set(String::new());predict()}
                     on:keydown=keydown
