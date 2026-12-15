@@ -55,9 +55,12 @@ Caps are a proposed first field. The old code identifies no editable fields.
 
 ### 3. Release the responsive site
 
-- [ ] Test touch and keyboard use, visible focus, screen reader error announcements and narrow screens. Keep the working copy available for download retries. Provide backup and restore instructions for verified platforms.
-- [ ] Use Playwright with synthetic files in Chromium, Firefox and WebKit. Verify imported contents stay local by checking network traffic during editing and export. Check actual file selection, download and reimport on iOS Safari and Android Chrome before claiming mobile support.
-- [ ] Build with `trunk build --release` in CI. Test the static output under the intended hosting path and verify Wasm loads. Deploy the build directory to a static HTTPS host and repeat the synthetic workflow.
+- [x] Exercise keyboard focus, live validation markup, touch input, narrow screens and download retries in automated tests.
+- [x] Run the synthetic edit and reimport workflow in Chromium, Firefox and WebKit with network monitoring.
+- [x] Build with `trunk build --release` in CI, test under `/vault-editor/` and configure GitHub Pages to publish the tested build.
+
+- [ ] Verify screen reader announcements with assistive technology and test file selection, download and reimport on real iOS Safari and Android Chrome devices.
+- [ ] Provide platform-specific backup and restore instructions after in-game verification.
 
 **Exit check** — A visitor can open, preview, reset, edit and download from the hosted site without installation. Report browser support separately from game compatibility.
 

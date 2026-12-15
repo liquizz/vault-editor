@@ -18,7 +18,7 @@ const { chromium } = require("playwright"),
         return result;
       };
     });
-    await p.goto("http://127.0.0.1:8517");
+    await p.goto(process.env.VAULT_URL || "http://127.0.0.1:8517");
     await p.locator("input[type=file]").waitFor({ state: "attached" });
     await p.evaluate(() => document.fonts.ready);
     const sound = p.getByRole("button", { name: "Terminal sounds" });

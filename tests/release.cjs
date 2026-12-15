@@ -1,0 +1,99 @@
+const { chromium, firefox, webkit } = require("playwright");
+const fs = require("node:fs");
+const assert = require("node:assert/strict");
+
+async function check(engine) {
+  const browser = await engine.launch();
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 320, height: 640 },
+      hasTouch: true,
+    });
+    page.setDefaultTimeout(10000);
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const input = page.locator("input[type=file]");
+    await page.goto(process.env.VAULT_URL || "http://127.0.0.1:8517/");
+    await input.waitFor({ state: "attached" });
+    await page.evaluate(() => document.fonts.ready);
+    const requests = [];
+    page.context().on("request", (r) => {
+      if (!r.url().startsWith("blob:")) requests.push(r.url());
+    });
+    const open = async (buffer) => {
+      const chooser = page.waitForEvent("filechooser");
+      await page.locator(".picker").tap();
+      await (
+        await chooser
+      ).setFiles({
+        name: "Vault2.sav",
+        mimeType: "application/octet-stream",
+        buffer,
+      });
+    };
+    await open(fs.readFileSync("core/tests/invalid.b64"));
+    await page
+      .getByRole("status")
+      .filter({ hasText: /does not contain/ })
+      .waitFor();
+    await open(fs.readFileSync("core/tests/caps.b64"));
+    const resources = page
+      .locator("nav")
+      .getByRole("button", { name: "Resources" });
+    const caps = page.locator("#caps");
+    await resources.press("Enter");
+    await page.keyboard.press("Tab");
+    await caps.waitFor();
+    await caps.press("ControlOrMeta+a");
+    await page.keyboard.type("1000000");
+    assert.equal(await caps.getAttribute("aria-invalid"), "true");
+    const hint = page.locator(
+      "#" + (await caps.getAttribute("aria-describedby")),
+    );
+    assert.equal(await hint.getAttribute("role"), "status");
+    assert.match(await hint.textContent(), /Whole numbers only/);
+    assert(
+      await caps.evaluate(
+        (el) =>
+          el.matches(":focus-visible") &&
+          getComputedStyle(el).outlineStyle !== "none",
+      ),
+    );
+    const verify = page.getByText("Verify changes");
+    assert(await verify.isDisabled());
+    await caps.fill("300");
+    await page.getByText("Reset all").tap();
+    assert.equal(await caps.inputValue(), "8287");
+    await caps.fill("42");
+    await page.getByText("8287 → 42 caps").waitFor();
+    await verify.tap();
+    assert(
+      await page
+        .locator(".screen")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    );
+    let bytes;
+    for (let i = 0; i < 2; i++) {
+      const ready = page.waitForEvent("download");
+      await page.getByText(/Download edited copy/).tap();
+      const download = await ready;
+      assert.equal(download.suggestedFilename(), "Vault2-edited.sav");
+      bytes = fs.readFileSync(await download.path());
+      assert.deepEqual(bytes, fs.readFileSync("core/tests/edited.b64"));
+    }
+    await page.getByText("Close file").tap();
+    await open(bytes);
+    await resources.tap();
+    assert.equal(await caps.inputValue(), "42");
+    assert(await verify.isDisabled());
+    assert.deepEqual(requests, []);
+    assert.deepEqual(errors, []);
+    console.log(engine.name() + " release workflow passed");
+  } finally {
+    await browser.close();
+  }
+}
+
+(async () => {
+  for (const engine of [chromium, firefox, webkit]) await check(engine);
+})();
