@@ -1,3 +1,4 @@
+use crate::audio::{Cue, play};
 use leptos::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use vault_core::{InventoryChanges, Item, MAX_QUANTITY};
@@ -73,12 +74,12 @@ impl Stock {
             view!{
                 <div class="stepper">
                     <button aria-label=minus disabled=move||quantity(&current()).is_none_or(|q|q==0)
-                        on:click=move |_|if let Some(q)=quantity(&current()){update(q.saturating_sub(1).to_string())}>"−"</button>
+                        on:click=move |_|if let Some(q)=quantity(&current()){play(Cue::Select);update(q.saturating_sub(1).to_string())}>"−"</button>
                     <input aria-label=name inputmode="numeric" autocomplete="off" prop:value=current
                         aria-invalid=move||quantity(&current()).is_none().to_string()
                         on:input=move |ev|update(event_target_value(&ev))/>
                     <button aria-label=plus disabled=move||quantity(&current()).is_none_or(|q|q>=MAX_QUANTITY)
-                        on:click=move |_|if let Some(q)=quantity(&current()){update((q+1).to_string())}>"+"</button>
+                        on:click=move |_|if let Some(q)=quantity(&current()){play(Cue::Select);update((q+1).to_string())}>"+"</button>
                 </div>
             }.into_any()
         } else {
@@ -152,13 +153,13 @@ impl Stock {
                 <div class="filters">
                     <input type="search" aria-label="Search inventory" placeholder="Search inventory"
                         on:input=move|ev|search.set(event_target_value(&ev))/>
-                    <select aria-label="Item category" on:change=move|ev|category.set(event_target_value(&ev))>
+                    <select aria-label="Item category" on:change=move|ev|{play(Cue::Select);category.set(event_target_value(&ev))}>
                         <option value="">"All categories"</option>
                         {categories.into_iter().map(|c|view!{<option>{c}</option>}).collect_view()}
                     </select>
                 </div>
                 <button class="catalog" aria-pressed=move||catalogue.get().to_string()
-                    on:click=move |_|catalogue.update(|v| *v = !*v)>
+                    on:click=move |_|{play(Cue::Select);catalogue.update(|v| *v = !*v)}>
                     {move||if catalogue.get(){"Hide catalog"}else{"Show catalog"}}
                 </button>
                 <div class="stock-list">{rows}</div>

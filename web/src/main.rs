@@ -309,6 +309,18 @@ fn Workspace(save: Arc<Save>, filename: String, demo: bool) -> impl IntoView {
     }.into_any()
 }
 
+// Handle typing once for both the command line and dynamically mounted editor fields.
+// File pickers and dropdowns have their own selection sounds.
+fn input_sound(event: web_sys::Event) {
+    if let Some(input) = event
+        .target()
+        .and_then(|target| target.dyn_into::<HtmlInputElement>().ok())
+        && input.type_() != "file"
+    {
+        play(Cue::Key);
+    }
+}
+
 #[component]
 fn App() -> impl IntoView {
     let (download, set_download) = signal(None::<Download>);
@@ -372,7 +384,7 @@ fn App() -> impl IntoView {
             <button class="crt-toggle" aria-label="CRT effects" aria-pressed=move||crt.get().to_string()
                 on:click=move |_|crt.update(|v| *v = !*v)>{move||if crt.get(){"[ CRT ON ]"}else{"[ CRT OFF ]"}}</button>
         </div></header>
-        <main>
+        <main on:input=input_sound>
         {move ||match download.get(){
             Some(item)=>view!{
                 <div class="file">

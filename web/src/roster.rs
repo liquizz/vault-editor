@@ -1,3 +1,4 @@
+use crate::audio::{Cue, play};
 use leptos::prelude::*;
 use vault_core::{Attribute, DwellerChanges, Roster};
 
@@ -76,7 +77,7 @@ pub fn panel(people: People, invalidate: impl Fn() + Copy + Send + 'static) -> i
             if !name.to_lowercase().contains(&term){return None}
             Some(view!{
                 <button aria-pressed=move|| (selected.get()==Some(id)).to_string()
-                    on:click=move |_| selected.set(Some(id))>
+                    on:click=move |_| {play(Cue::Select);selected.set(Some(id))}>
                     {name}
                     {move||people.drafts.with(|d|d.keys().any(|k|k.0==id)).then_some(" •")}
                 </button>

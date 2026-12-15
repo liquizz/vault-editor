@@ -14,6 +14,7 @@ const { chromium } = require("playwright"),
       AudioBufferSourceNode.prototype.start = function (...args) {
         const result = start.apply(this, args);
         window.cues.push(this);
+        window.lastCueTime = this.context.currentTime;
         return result;
       };
     });
@@ -56,6 +57,9 @@ const { chromium } = require("playwright"),
     const line = p.getByLabel("Terminal command");
     const suffix = p.locator(".ghost b");
     await line.fill("de");
+    await p.evaluate(() => {
+      window.keyClick = window.cues.at(-1).buffer;
+    });
     assert.equal(await suffix.textContent(), "mo");
     assert.equal(await line.inputValue(), "de");
     await line.press("Escape");
@@ -127,9 +131,43 @@ const { chromium } = require("playwright"),
       p.locator("nav").getByRole("button", { name, exact: true }).click();
     await p.getByText("Try demo", { exact: false }).click();
     await p.locator(".metric").first().click();
-    await p.locator("#caps").fill("443");
+    const checkCue = async (action, typing = true) => {
+      // Allow the short key repeat limiter to expire between synthetic events.
+      await p.waitForFunction(() => {
+        const last = window.cues.at(-1);
+        return last.context.currentTime > window.lastCueTime + 0.03;
+      });
+      const before = await played();
+      await action();
+      assert.equal(await played(), before + 1);
+      assert.equal(
+        await p.evaluate(
+          () => window.cues.at(-1).buffer.duration === window.keyClick.duration,
+        ),
+        typing,
+      );
+    };
+    await sound.click();
+    const muted = await played();
+    await p.locator("#caps").fill("222");
+    assert.equal(await played(), muted);
+    await sound.click();
+    await checkCue(() => p.locator("#caps").fill("443"));
+    await go("Dwellers");
+    await checkCue(() => p.getByLabel("Search dwellers").fill("Ada"));
+    await checkCue(() => p.locator(".matches button").first().click(), false);
+    await checkCue(() => p.locator("#person-1-First-name").fill("Anne"));
+    await checkCue(() => p.locator("#person-1-Level").fill("10"));
+    await p.getByText("Reset this dweller").click();
     await go("Inventory");
-    await p.getByLabel("Add one Toy Car").click();
+    await checkCue(() => p.getByLabel("Search inventory").fill("toy"));
+    await checkCue(
+      () => p.getByLabel("Item category").selectOption("Junk"),
+      false,
+    );
+    await checkCue(() => p.getByLabel("Toy Car quantity").fill("5"));
+    await checkCue(() => p.getByLabel("Remove one Toy Car").click(), false);
+    await checkCue(() => p.getByLabel("Add one Toy Car").click(), false);
     await go("Overview");
     assert.equal(await p.locator(".totals b").last().innerText(), "12");
     assert.equal(await p.locator(".metric b").first().innerText(), "443");

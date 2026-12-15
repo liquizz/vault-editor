@@ -92,7 +92,7 @@ pub fn prompt(commands: Vec<&'static str>, dispatch: impl Fn(&str) + 'static) ->
                 })}</div>
                 <input id="command" node_ref=entry aria-label="Terminal command" placeholder="Type help for commands"
                     autocomplete="off" aria-autocomplete="inline" spellcheck="false" autocapitalize="off"
-                    on:input=move |_|{play(Cue::Key);message.set(String::new());predict()}
+                    on:input=move |_|{message.set(String::new());predict()}
                     on:keydown=keydown
                     on:keyup=move |ev|if matches!(ev.key().as_str(),"ArrowLeft"|"ArrowRight"|"Home"|"End"){predict()}
                     on:focus=move |_|predict() on:click=move |_|predict()
