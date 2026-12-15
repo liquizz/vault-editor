@@ -29,8 +29,16 @@ body {
   font: 16px/1.55 var(--mono);
 }
 .terminal {
-  min-height: 100vh;
-  padding-bottom: 1px;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100vh;
+  height: 100dvh;
+}
+.screen {
+  overflow: auto;
+  scrollbar-gutter: stable both-edges;
+  scrollbar-color: var(--line) transparent;
+  padding-bottom: 24px;
 }
 .crt {
   background: radial-gradient(
@@ -343,9 +351,10 @@ legend:before {
   padding: 4px 0 10px;
 }
 footer {
-  margin: 30px 0 20px;
+  width: min(1120px, 92%);
+  margin: 0 auto;
   border-top: 1px dashed var(--line);
-  padding: 18px 0;
+  padding: 12px 0 max(12px, env(safe-area-inset-bottom));
   font-size: 13px;
 }
 footer span:before {
@@ -842,6 +851,7 @@ a.primary:hover,
     padding: 0;
   }
   footer {
+    padding-block: 6px max(6px, env(safe-area-inset-bottom));
     display: block;
     font-size: 12px;
   }

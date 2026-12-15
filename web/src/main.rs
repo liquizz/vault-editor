@@ -376,6 +376,7 @@ fn App() -> impl IntoView {
     };
     view! {
         <div class="terminal" class:crt=move||crt.get()>
+        <div class="screen">
         <header><div class="bar">
             <strong><i aria-hidden="true">">_"</i>"Vault Editor"</strong>
             <small>"Local only"</small>
@@ -422,8 +423,10 @@ fn App() -> impl IntoView {
                 </section>
             }.into_any()
         }}
+        </main>
+        </div>
         <footer><span>"Your save stays on this device."</span><span>"Experimental · Keep a backup before playing."</span></footer>
-        </main></div>
+        </div>
     }
 }
 fn main() {

@@ -130,6 +130,33 @@ const { chromium } = require("playwright"),
     const go = (name) =>
       p.locator("nav").getByRole("button", { name, exact: true }).click();
     await p.getByText("Try demo", { exact: false }).click();
+    for (const viewport of [
+      { width: 1280, height: 800 },
+      { width: 375, height: 740 },
+    ]) {
+      await p.setViewportSize(viewport);
+      const footer = p.locator("footer");
+      const bounds = await footer.boundingBox();
+      assert.equal(Math.round(bounds.y + bounds.height), viewport.height);
+      for (const section of [
+        "Resources",
+        "Dwellers",
+        "Inventory",
+        "Overview",
+      ]) {
+        await go(section);
+        assert.deepEqual(await footer.boundingBox(), bounds);
+      }
+      await p.locator(".screen").evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+      });
+      assert.deepEqual(await footer.boundingBox(), bounds);
+      const review = await p.locator(".review").boundingBox();
+      assert(review.y + review.height <= bounds.y);
+      await p.locator(".screen").evaluate((el) => {
+        el.scrollTop = 0;
+      });
+    }
     await p.locator(".metric").first().click();
     const checkCue = async (action, typing = true) => {
       // Allow the short key repeat limiter to expire between synthetic events.
