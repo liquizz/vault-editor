@@ -12,6 +12,8 @@ The [start screen](docs/terminal.png) accepts `open` and `demo` at the `VLT:/>` 
 
 Type the first letters of a command to see a muted inline suggestion. Press **Tab** or **Right Arrow**, or tap the **Tab** button to complete it. **Escape** dismisses the suggestion. **Enter** runs the command.
 
+**Sound** starts enabled after interaction. The editor synthesizes short key clicks, navigation tones and feedback for commands, opening, verification and closing with Web Audio. Choose **SOUND ON** to mute immediately. The site remembers this preference in browser storage when available. Sound is optional and requires no audio downloads.
+
 Choose **CRT ON** in the header to turn off the scanlines, glow and blinking cursor. The cursor also respects reduced-motion preferences. The [VT323 typeface](web/fonts/OFL.txt) is bundled locally under the SIL Open Font License.
 
 ## Workflow

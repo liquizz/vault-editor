@@ -1,3 +1,5 @@
+mod audio;
+use audio::{Cue, play};
 mod inventory;
 mod roster;
 mod terminal;
@@ -128,7 +130,7 @@ fn Workspace(save: Arc<Save>, filename: String, demo: bool) -> impl IntoView {
         ("Inventory", inventory_panel.is_some()),
     ];
     let navigation=availability.into_iter().filter(|(_,visible)|*visible).map(|(name,_)|view!{
-        <button aria-pressed=move||tab.get()==name on:click=move |_|tab.set(name)>{name}</button>
+        <button aria-pressed=move||tab.get()==name on:click=move |_|{play(Cue::Select);tab.set(name)}>{name}</button>
     }).collect_view();
     let prompt = terminal::prompt(
         availability
@@ -181,7 +183,7 @@ fn Workspace(save: Arc<Save>, filename: String, demo: bool) -> impl IntoView {
             .collect_view()
     };
     let snapshot=groups.into_iter().flat_map(|(_,fields)|fields.iter()).filter(|(k,_,_)|save.value(*k).is_some()).map(|&(kind,id,label)|{
-        view!{<button class="metric" on:click=move |_|tab.set("Resources")>
+        view!{<button class="metric" on:click=move |_|{play(Cue::Select);tab.set("Resources")}>
             <span class=format!("glyph {id}") aria-hidden="true">{match kind {Caps=>"₵",Power=>"ϟ",Water=>"◒",Food=>"◉",Quantum=>"✦",Stimpaks=>"+",RadAway=>"✚"}}</span>
             <span>{label}</span><b>{move||drafts.with(|d|kind.normalize(&d[&kind]).unwrap_or_else(||"—".into()))}</b>
         </button>}
@@ -214,8 +216,14 @@ fn Workspace(save: Arc<Save>, filename: String, demo: bool) -> impl IntoView {
                 .ok()
                 .and_then(|copy| blob_url(&copy.file).ok())
             {
-                Some(url) => link.set(Some(url)),
-                None => error.set(true),
+                Some(url) => {
+                    play(Cue::Verified);
+                    link.set(Some(url))
+                }
+                None => {
+                    play(Cue::Error);
+                    error.set(true)
+                }
             }
         }
     };
@@ -266,8 +274,8 @@ fn Workspace(save: Arc<Save>, filename: String, demo: bool) -> impl IntoView {
                     <small>"VAULT OVERVIEW"</small>
                     <h2>"Vault status"</h2>
                     <div class="totals">
-                        <button disabled=population==0 on:click=move |_|tab.set("Dwellers")><b>{if population==0{"—".into()}else{population.to_string()}}</b>"Dwellers"</button>
-                        <button disabled=!has_inventory on:click=move |_|tab.set("Inventory")><b>{move||stock.total().filter(|_|has_inventory).map(|n|n.to_string()).unwrap_or_else(||"—".into())}</b>"Stored items"</button>
+                        <button disabled=population==0 on:click=move |_|{play(Cue::Select);tab.set("Dwellers")}><b>{if population==0{"—".into()}else{population.to_string()}}</b>"Dwellers"</button>
+                        <button disabled=!has_inventory on:click=move |_|{play(Cue::Select);tab.set("Inventory")}><b>{move||stock.total().filter(|_|has_inventory).map(|n|n.to_string()).unwrap_or_else(||"—".into())}</b>"Stored items"</button>
                     </div>
                 </div>
                 <div hidden=!has_resources class="snapshot"><h3>"Resource balances"</h3>
@@ -318,11 +326,18 @@ fn App() -> impl IntoView {
         "Demo vault".into(),
         true,
     ) {
-        Ok(item) => set_download.set(Some(item)),
-        Err(msg) => set_status.set(msg.into()),
+        Ok(item) => {
+            play(Cue::Ready);
+            set_download.set(Some(item))
+        }
+        Err(msg) => {
+            play(Cue::Error);
+            set_status.set(msg.into())
+        }
     };
     let file_input = NodeRef::<leptos::html::Input>::new();
     let crt = RwSignal::new(true);
+    let sound = RwSignal::new(audio::enabled());
     let select = move |ev: web_sys::Event| {
         let input = ev.target().unwrap().unchecked_into::<HtmlInputElement>();
         let Some(file) = input.files().and_then(|files| files.get(0)) else {
@@ -335,10 +350,14 @@ fn App() -> impl IntoView {
         leptos::task::spawn_local(async move {
             match prepare(file).await {
                 Ok(item) => {
+                    play(Cue::Ready);
                     set_status.set("Original verified".into());
                     set_download.set(Some(item));
                 }
-                Err(msg) => set_status.set(msg.into()),
+                Err(msg) => {
+                    play(Cue::Error);
+                    set_status.set(msg.into())
+                }
             }
             set_busy.set(false);
         });
@@ -348,6 +367,8 @@ fn App() -> impl IntoView {
         <header><div class="bar">
             <strong><i aria-hidden="true">">_"</i>"Vault Editor"</strong>
             <small>"Local only"</small>
+            <button class="sound-toggle" aria-label="Terminal sounds" aria-pressed=move||sound.get().to_string()
+                on:click=move |_|sound.set(audio::toggle())>{move||if sound.get(){"[ SOUND ON ]"}else{"[ SOUND OFF ]"}}</button>
             <button class="crt-toggle" aria-label="CRT effects" aria-pressed=move||crt.get().to_string()
                 on:click=move |_|crt.update(|v| *v = !*v)>{move||if crt.get(){"[ CRT ON ]"}else{"[ CRT OFF ]"}}</button>
         </div></header>
@@ -356,7 +377,7 @@ fn App() -> impl IntoView {
             Some(item)=>view!{
                 <div class="file">
                     <div><small>{if item.demo{"DEMO · SAMPLE DATA"}else{"VERIFIED SAVE"}}</small><h1>{item.summary}</h1></div>
-                    <button on:click=move |_|clear()>"Close file"</button>
+                    <button on:click=move |_|{play(Cue::Close);clear()}>"Close file"</button>
                 </div>
                 <Workspace save=item.save filename=item.edited_name demo=item.demo/>
                 {(!item.demo).then(||view!{<a class="original" href=item.url download=item.name>"Download unchanged copy ↓"</a>})}
@@ -369,7 +390,7 @@ fn App() -> impl IntoView {
                         <h1>"Vault Editor"<span class="cursor" aria-hidden="true"></span></h1>
                         <p>"Edit resources, dwellers and inventory. Verify your changes and save a separate copy."</p>
                         <div class="actions">
-                            <label class="picker primary">"Open save file"<input node_ref=file_input type="file" accept=".sav" disabled=busy on:change=select/></label>
+                            <label class="picker primary">"Open save file"<input node_ref=file_input type="file" on:click=move |_|play(Cue::Select) accept=".sav" disabled=busy on:change=select/></label>
                             <button on:click=move |_|demo() disabled=busy>"Try demo"</button>
                         </div>
                         <div class="hint">".sav files · Up to 8 MiB"</div>

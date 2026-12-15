@@ -7,9 +7,35 @@ const { chromium } = require("playwright"),
     const p = await browser.newPage({ viewport: { width: 375, height: 740 } });
     p.setDefaultTimeout(5000);
     p.on("pageerror", console.error);
+    // Observe real playback while leaving Web Audio connected to the destination.
+    await p.addInitScript(() => {
+      window.cues = [];
+      const start = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        const result = start.apply(this, args);
+        window.cues.push(this);
+        return result;
+      };
+    });
     await p.goto("http://127.0.0.1:8517");
     await p.locator("input[type=file]").waitFor({ state: "attached" });
     await p.evaluate(() => document.fonts.ready);
+    const sound = p.getByRole("button", { name: "Terminal sounds" });
+    const played = () => p.evaluate(() => window.cues.length);
+    assert.equal(await played(), 0);
+    await sound.click();
+    assert.equal(await sound.getAttribute("aria-pressed"), "false");
+    await p.reload();
+    await sound.waitFor();
+    assert.equal(await sound.getAttribute("aria-pressed"), "false");
+    await p.locator("#command").pressSequentially("help");
+    await p.locator("#command").press("Enter");
+    assert.equal(await played(), 0);
+    await sound.click();
+    await p.waitForFunction(() => window.cues[0]?.context.state === "running");
+    await sound.click();
+    await p.waitForFunction(() => window.cues[0].context.state === "closed");
+    await sound.click();
     const crt = p.getByRole("button", { name: "CRT effects" });
     await crt.click();
     assert.equal(await crt.getAttribute("aria-pressed"), "false");
@@ -42,7 +68,14 @@ const { chromium } = require("playwright"),
       .locator(".response")
       .getByText(/open.*demo/)
       .waitFor();
+    const confirmed = await p.evaluate(
+      () => window.cues.at(-1).buffer.duration,
+    );
     await command("unknown");
+    assert.notEqual(
+      await p.evaluate(() => window.cues.at(-1).buffer.duration),
+      confirmed,
+    );
     await p.getByText(/Unknown command/).waitFor();
     const [chooser] = await Promise.all([
       p.waitForEvent("filechooser"),
@@ -291,7 +324,12 @@ const { chromium } = require("playwright"),
     assert.equal(await toy.inputValue(), "2");
     assert(await verify.isDisabled());
     assert.deepEqual(requests, []);
-    console.log("Inventory workflow passed");
+    assert(
+      await p.evaluate(
+        () => new Set(window.cues.map((n) => n.buffer.duration)).size >= 7,
+      ),
+    );
+    console.log("Inventory and audio workflows passed");
   } finally {
     await browser.close();
   }

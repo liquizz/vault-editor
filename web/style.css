@@ -928,3 +928,29 @@ a.primary:hover,
     padding: 5px 6px;
   }
 }
+.bar button[aria-pressed="false"] {
+  color: var(--muted);
+}
+.bar button[aria-pressed="false"]:hover {
+  color: var(--ink);
+}
+@media (max-width: 580px) {
+  .bar small {
+    display: none;
+  }
+  .bar .sound-toggle {
+    margin-left: auto;
+  }
+  .bar button {
+    white-space: nowrap;
+    min-height: 44px;
+  }
+}
+@media (max-width: 360px) {
+  .bar strong {
+    font-size: 21px;
+  }
+  .bar i {
+    display: none;
+  }
+}

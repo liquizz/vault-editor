@@ -1,3 +1,4 @@
+use crate::audio::{Cue, play};
 use leptos::prelude::*;
 
 fn completion(commands: &[&str], typed: &str) -> Option<String> {
@@ -39,6 +40,7 @@ pub fn prompt(commands: Vec<&'static str>, dispatch: impl Fn(&str) + 'static) ->
         if let Some(input) = entry.get_untracked()
             && input.value() == prefix
         {
+            play(Cue::Select);
             input.set_value(&(prefix + &suffix));
             let _ = input.focus();
         }
@@ -66,11 +68,16 @@ pub fn prompt(commands: Vec<&'static str>, dispatch: impl Fn(&str) + 'static) ->
         let commands = options.get_value();
         if let Some(name) = commands.iter().find(|name| name.eq_ignore_ascii_case(&cmd)) {
             message.set(String::new());
+            if !matches!(*name, "demo" | "open") {
+                play(Cue::Confirm);
+            }
             dispatch(name);
         } else {
             let prefix = if cmd == "help" || cmd.is_empty() {
+                play(Cue::Confirm);
                 "Commands"
             } else {
+                play(Cue::Error);
                 "Unknown command. Try"
             };
             message.set(format!("{prefix}  /  {}", commands.join("  ·  ")));
@@ -85,7 +92,7 @@ pub fn prompt(commands: Vec<&'static str>, dispatch: impl Fn(&str) + 'static) ->
                 })}</div>
                 <input id="command" node_ref=entry aria-label="Terminal command" placeholder="Type help for commands"
                     autocomplete="off" aria-autocomplete="inline" spellcheck="false" autocapitalize="off"
-                    on:input=move |_|{message.set(String::new());predict()}
+                    on:input=move |_|{play(Cue::Key);message.set(String::new());predict()}
                     on:keydown=keydown
                     on:keyup=move |ev|if matches!(ev.key().as_str(),"ArrowLeft"|"ArrowRight"|"Home"|"End"){predict()}
                     on:focus=move |_|predict() on:click=move |_|predict()
