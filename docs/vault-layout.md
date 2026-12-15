@@ -37,10 +37,12 @@ Select a room, choose **Move**, then select a highlighted destination. Show a gh
 
 ### 5.2 · Search, heatmaps and diagnostics
 
-- [ ] Search by room type and filter by floor, level and occupancy. Add a minimap for large vaults. Keep matching rooms accessible in the list view.
-- [ ] Add switchable overlays with a legend, patterns and text equivalents. Start with recorded power, occupancy and upgrade level. Add connectivity once the geometry is confirmed. Show staffing capacity, production and SPECIAL suitability only where the underlying rules are verified.
-- [ ] Build a vault health report from the same data. Each finding explains the evidence, identifies the affected room and opens its inspector. Distinguish an unknown value from zero or a healthy result. Label saved readings separately from projections.
-- [ ] Recompute findings against the current draft as later phases introduce edits. Support `scan vault`, `find diner` and `overlay staffing` in terminal help and completion.
+- [x] Search by room type and filter by floor, level and occupancy. Add a minimap for large vaults. Keep matching rooms accessible in the list view.
+- [x] Add switchable overlays with a legend, patterns and text equivalents. Start with recorded power, occupancy and upgrade level.
+- [x] Build a vault health report from the same data. Each finding explains the evidence, identifies the affected room and opens its inspector. Distinguish an unknown value from zero or a healthy result. Label saved readings separately from projections.
+- [x] Support `scan vault`, `find diner` and `overlay staffing` in terminal help and completion.
+
+- [ ] Follow up when geometry and production rules are verified. Add connectivity, capacity, production and SPECIAL suitability. Recompute diagnostics as later phases introduce room and assignment edits.
 
 **Done when** a user can find an unpowered room from the report, locate it on the map and return to the filtered list. Verify missing readings, ambiguous references, multiple matches and no matches. All inspection actions leave the draft unchanged.
 

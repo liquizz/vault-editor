@@ -546,7 +546,8 @@ select {
 
   padding: 11px;
 }
-.filters select {
+.filters select,
+.room-filters select {
   appearance: none;
   cursor: pointer;
   padding-right: 40px;
@@ -554,11 +555,13 @@ select {
   background-repeat: no-repeat;
   background-position: right 13px center;
 }
-.filters select:hover {
+.filters select:hover,
+.room-filters select:hover {
   border-color: var(--green);
 }
 @media (forced-colors: active) {
-  .filters select {
+  .filters select,
+  .room-filters select {
     appearance: auto;
     background-image: none;
     padding-right: 11px;
@@ -1273,5 +1276,191 @@ a.primary:hover,
   }
   .map-tools button {
     padding-inline: 10px;
+  }
+}
+
+.room-filters {
+  display: grid;
+  grid-template-columns: minmax(160px, 2fr) 1fr 1fr 1.3fr auto;
+  gap: 8px;
+}
+.room-filters select,
+.room-filters input {
+  font-size: 15px;
+}
+.room-filters button,
+.layers button,
+.return-results {
+  border: 1px solid var(--line);
+  font-size: 20px;
+}
+.layers {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.layers small {
+  margin-left: auto;
+}
+.legend,
+.diagnostics p {
+  font: 14px/1.5 var(--mono);
+  color: var(--muted);
+  margin: 8px 0 14px;
+}
+.diagnostics {
+  padding: 14px;
+  background: var(--row);
+  margin-bottom: 14px;
+  max-height: 34vh;
+  overflow: auto;
+}
+.diagnostics h3 {
+  margin: 0;
+}
+.diagnostics button {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  text-align: left;
+  width: 100%;
+  border-top: 1px dashed var(--line);
+  gap: 8px;
+}
+.diagnostics b {
+  font-weight: 400;
+}
+.return-results {
+  margin-bottom: 12px;
+}
+.map-tools [aria-expanded="true"] {
+  border-color: var(--bright);
+}
+.chamber.excluded {
+  opacity: 0.23;
+}
+.listing .excluded {
+  display: none;
+}
+.layered .chamber[data-tone="low"] {
+  background: repeating-linear-gradient(
+    135deg,
+    #102913 0 4px,
+    var(--base) 4px 8px
+  );
+  border-style: dashed;
+}
+.layered .chamber[data-tone="unknown"] {
+  border: 2px dotted var(--muted);
+  background: var(--base);
+}
+.layered .chamber[data-tone="base"] {
+  background: var(--base);
+}
+.layered .chamber[data-tone="mid"] {
+  background: #164725;
+}
+.layered .chamber[data-tone="high"] {
+  background: #246436;
+  color: var(--bright);
+}
+.layered .chamber[aria-pressed="true"]:not(:focus-visible) {
+  outline: 2px solid var(--bright);
+  outline-offset: -3px;
+  box-shadow: inset 0 -6px var(--bright);
+}
+.layered .chamber:enabled:hover {
+  color: var(--ink);
+  background: var(--bright);
+}
+.layered.listing .chamber em {
+  display: block;
+  grid-column: 2;
+}
+.layered.compact:not(.listing) .chamber:not(.shaft) em {
+  display: block;
+}
+.layered.compact:not(.listing) .chamber:not(.shaft) svg {
+  display: none;
+}
+.layered:not(.listing) .shaft em {
+  display: block;
+  writing-mode: vertical-rl;
+  font-size: 14px;
+}
+.layered:not(.listing) .shaft svg {
+  display: none;
+}
+.mini {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-auto-rows: 14px;
+  gap: 2px;
+  margin-top: 16px;
+  background: var(--base);
+  padding: 6px;
+  max-height: 140px;
+  overflow: auto;
+}
+.mini button {
+  padding: 0;
+  min-width: 0;
+  background: var(--line);
+}
+.mini button:disabled {
+  opacity: 0.25;
+}
+@media (max-width: 850px) {
+  .room-filters {
+    grid-template-columns: 1fr 1fr;
+  }
+  .room-filters input {
+    font-size: 16px;
+    grid-column: 1/-1;
+  }
+  .room-filters select {
+    font-size: 14px;
+    padding-left: 7px;
+    padding-right: 25px;
+    background-position: right 6px center;
+  }
+}
+@media (max-width: 520px) {
+  .room-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .room-filters select {
+    font: 17px var(--display);
+  }
+  .layers button {
+    padding: 10px 3px;
+    font-size: clamp(16px, 4.7vw, 18px);
+    flex: auto;
+  }
+  .layers small {
+    width: 100%;
+    margin-top: 5px;
+  }
+  .map-tools button {
+    padding-inline: 7px;
+    font-size: 19px;
+  }
+  .diagnostics button {
+    padding-inline: 0;
+  }
+}
+
+@media (max-width: 390px) {
+  .map-tools > div:last-child {
+    width: 100%;
+    gap: 3px;
+  }
+  .map-tools button {
+    flex: auto;
+    padding-inline: 3px;
+    min-width: 32px;
+    font-size: 17px;
   }
 }

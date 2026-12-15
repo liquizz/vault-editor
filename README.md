@@ -31,6 +31,12 @@ Choose **Try demo → Layout** or type `layout` after opening a supported save. 
 
 ![Four-floor schematic with room inspector](docs/layout.png)
 
+Search for a room type or combine floor, level and occupancy filters. The map dims excluded rooms and the list shows matches only. Use the minimap under the inspector to jump to a room.
+
+**Power**, **Staffing** and **Level** show recorded values. Staffing counts assigned IDs. It does not estimate capacity or productivity. **Scan vault** checks the whole vault for unpowered rooms, missing readings, repeated assignments and unresolved dweller IDs. Choose a finding to inspect its room, then **Back to results** to restore your filtered view.
+
+Try `find diner`, `scan vault`, `overlay power`, `overlay staffing`, `overlay level` and `overlay off` from any workspace tab. The `find` command accepts a partial display name or saved room type and starts a fresh search.
+
 The map is read-only. Widths are approximate, floors use the save’s row numbers and diamonds mark recorded rocks within the displayed area. Elevators count toward the room total. If inferred room footprints overlap, only the list is available. Missing or unsupported room records can hide Layout without preventing other edits.
 
 ## Local history

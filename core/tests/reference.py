@@ -111,6 +111,8 @@ for row, col, kind, size, level, assigned in [
     rooms.append(dict(deserializeID=len(rooms)+1, type=kind, row=row, col=col,
                       mergeLevel=size, level=level, dwellers=assigned,
                       currentStateName="Working" if assigned else "Idle"))
+    if kind != "ScienceLab":
+        rooms[-1]["power"] = (row, col) != (3, 19)
     for person_id in assigned:
         demo_people[person_id-1]["savedRoom"] = len(rooms)
 encrypted = check_output(['openssl', 'enc', '-aes-256-cbc', '-K', key.hex(),

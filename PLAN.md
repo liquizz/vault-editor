@@ -76,7 +76,7 @@ Caps are a proposed first field. The old code identifies no editable fields.
 See the [layout editor plan](docs/vault-layout.md) for the proposed interface, save format evidence and acceptance checks.
 
 - [ ] 5.1 Explore a selectable vault map and inspect rooms and assignments. Implemented, pending in-game geometry comparison.
-- [ ] 5.2 Search rooms, explore heatmaps and inspect vault diagnostics.
+- [x] 5.2 Search rooms, explore heatmaps and inspect vault diagnostics.
 - [ ] 5.3 Move eligible rooms, swap equal-size rooms and undo or redo actions.
 - [ ] 5.4 Preview and apply verified room upgrades with coordinated caps edits.
 - [ ] 5.5 Recommend dwellers by SPECIAL and reassign eligible dwellers.

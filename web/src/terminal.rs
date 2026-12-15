@@ -15,7 +15,11 @@ fn completion(commands: &[&str], typed: &str) -> Option<String> {
 }
 
 fn run_command(cmd: &str, commands: &[&str], message: RwSignal<String>, dispatch: impl Fn(&str)) {
-    if let Some(name) = commands.iter().find(|name| name.eq_ignore_ascii_case(cmd)) {
+    if commands.contains(&"Layout") && cmd.starts_with("find ") {
+        message.set(String::new());
+        play(Cue::Confirm);
+        dispatch(cmd);
+    } else if let Some(name) = commands.iter().find(|name| name.eq_ignore_ascii_case(cmd)) {
         message.set(String::new());
         if !matches!(*name, "demo" | "open") {
             play(Cue::Confirm);

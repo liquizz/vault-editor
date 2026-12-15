@@ -63,7 +63,15 @@ async function check(engine) {
     await layout.tap();
     assert.equal(await page.locator(".chamber").count(), 18);
     const tools = page.locator(".map-tools");
+    await page.getByLabel("Search rooms").fill("diner");
+    await page.locator(".layers").getByText("Power", { exact: true }).tap();
     await tools.getByText("List").tap();
+    await tools.getByText("Scan vault").tap();
+    await page.locator(".diagnostics").getByText("Power off").tap();
+    await page.locator(".inspector h3").getByText("Storage").waitFor();
+    await page.locator(".return-results").tap();
+    assert.equal(await page.locator(".listing .chamber:visible").count(), 1);
+    await page.locator(".room-filters button").tap();
     const diner = page.getByRole("button", { name: /^Diner · Floor 01/ });
     await diner.press("Enter");
     await page.locator(".inspector h3").getByText("Diner").waitFor();

@@ -1,6 +1,6 @@
 use crate::object::Object;
 use serde::Deserialize;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 // Rendering limits for untrusted input, not game rules.
 const LIMIT: u16 = 64;
@@ -17,7 +17,15 @@ pub struct Room {
     pub merge_level: u16,
     pub level: u16,
     pub current_state_name: Option<String>,
+    #[serde(default, deserialize_with = "recorded_power")]
+    pub power: Option<bool>,
     pub dwellers: Option<Vec<u32>>,
+}
+
+fn recorded_power<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Option<bool>, D::Error> {
+    // An unfamiliar power reading should not hide otherwise usable room geometry.
+    let raw = <&serde_json::value::RawValue>::deserialize(input)?;
+    Ok(serde_json::from_str(raw.get()).ok())
 }
 
 impl Room {
@@ -44,6 +52,72 @@ pub struct Layout {
     pub columns: u16,
     pub floors: u16,
     pub overlap: bool,
+}
+
+impl Layout {
+    /// Findings refer to recorded room fields, not projected production or capacity.
+    pub fn diagnostics(&self, roster: &crate::Roster) -> Vec<(usize, String)> {
+        let mut counts = BTreeMap::new();
+        for id in self
+            .rooms
+            .iter()
+            .filter_map(|room| room.dwellers.as_ref())
+            .flatten()
+        {
+            *counts.entry(*id).or_insert(0usize) += 1;
+        }
+        let mut findings = Vec::new();
+        for (index, room) in self.rooms.iter().enumerate() {
+            if let Some(message) = room.power_issue() {
+                findings.push((index, message.to_owned()));
+            }
+            if let Some(message) = room.assignment_issue(&counts, roster) {
+                findings.push((index, message));
+            }
+        }
+        findings
+    }
+}
+
+impl Room {
+    pub fn power_label(&self) -> &'static str {
+        match self.power {
+            Some(true) => "On",
+            Some(false) => "Off",
+            None => "Unknown",
+        }
+    }
+
+    fn power_issue(&self) -> Option<&'static str> {
+        match self.power {
+            Some(true) => None,
+            Some(false) => Some("Power off"),
+            None => Some("Power unknown"),
+        }
+    }
+
+    fn assignment_issue(
+        &self,
+        counts: &BTreeMap<u32, usize>,
+        roster: &crate::Roster,
+    ) -> Option<String> {
+        let Some(ids) = &self.dwellers else {
+            return Some("Assignments unknown".into());
+        };
+        let issues = ids
+            .iter()
+            .filter_map(|id| {
+                if counts[id] > 1 {
+                    Some(format!("Repeated assignment #{id}"))
+                } else if !roster.contains_key(id) {
+                    Some(format!("Unresolved dweller #{id}"))
+                } else {
+                    None
+                }
+            })
+            .collect::<BTreeSet<_>>();
+        (!issues.is_empty()).then(|| issues.into_iter().collect::<Vec<_>>().join(", "))
+    }
 }
 
 fn read_room(raw: &serde_json::value::RawValue) -> Option<Room> {
@@ -118,6 +192,39 @@ mod tests {
         let other = ROOM.replace("ID\":4", "ID\":5");
         assert!(parse(&format!("{ROOM},{other}")).unwrap().overlap);
     }
+    #[test]
+    fn readings_and_ambiguous_assignments() {
+        let malformed = ROOM.replace('{', r#"{"power":0,"#);
+        assert_eq!(parse(&malformed).unwrap().rooms[0].power, None);
+        let mut layout = parse(ROOM).unwrap();
+        let roster = crate::Roster::new();
+        assert_eq!(
+            layout.diagnostics(&roster),
+            vec![
+                (0, "Power unknown".into()),
+                (0, "Assignments unknown".into())
+            ]
+        );
+        layout.rooms[0].power = Some(true);
+        layout.rooms[0].dwellers = Some(vec![]);
+        assert!(layout.diagnostics(&roster).is_empty());
+        layout.rooms[0].power = Some(false);
+        layout.rooms[0].dwellers = Some(vec![4, 5]);
+        let mut second = layout.rooms[0].clone();
+        second.id = 8;
+        second.power = Some(true);
+        second.dwellers = Some(vec![4]);
+        layout.rooms.push(second);
+        assert_eq!(
+            layout.diagnostics(&roster),
+            vec![
+                (0, "Power off".into()),
+                (0, "Repeated assignment #4, Unresolved dweller #5".into()),
+                (1, "Repeated assignment #4".into())
+            ]
+        );
+    }
+
     #[test]
     fn demo_inspection_preserves_save() {
         let bytes = include_bytes!("../tests/demo.b64");

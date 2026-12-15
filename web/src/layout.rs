@@ -1,3 +1,6 @@
+mod tools;
+pub use tools::{COMMANDS, Tools};
+
 use crate::{
     audio::{Cue, play},
     roster::People,
@@ -61,6 +64,7 @@ fn inspector(room: &Room, people: People, tab: RwSignal<&'static str>) -> impl I
         <dt>"Column"</dt><dd>{room.col}</dd>
         <dt>"Level"</dt><dd>{room.level}</dd>
         <dt>"Sections"</dt><dd>{room.merge_level}</dd>
+        <dt>"Power"</dt><dd>{room.power_label()}</dd>
         <dt>"State"</dt><dd>{room.current_state_name.clone().unwrap_or_else(||"Unknown".into())}</dd>
         <dt>"Assigned"</dt><dd>{assigned}</dd>
         </dl>
@@ -68,7 +72,56 @@ fn inspector(room: &Room, people: People, tab: RwSignal<&'static str>) -> impl I
     }
 }
 
-fn tile(room: &Room, index: usize, selected: RwSignal<usize>) -> impl IntoView + use<> {
+#[derive(Clone, Copy)]
+struct Selection {
+    rooms: StoredValue<Vec<Room>>,
+    tools: Tools,
+    index: RwSignal<usize>,
+    matches: Memo<Vec<bool>>,
+    active: Memo<Option<usize>>,
+}
+
+impl Selection {
+    fn new(tools: Tools, rooms: StoredValue<Vec<Room>>) -> Self {
+        let index = RwSignal::new(0usize);
+        let matches = Memo::new(move |_| {
+            let filter = tools.filters.get();
+            let inspect = tools.target.get().is_some();
+            rooms.with_value(|rs| {
+                rs.iter()
+                    .map(|r| inspect || filter.matches(r))
+                    .collect::<Vec<_>>()
+            })
+        });
+        let active = Memo::new(move |_| {
+            let chosen = tools.target.get().unwrap_or_else(|| index.get());
+            matches.with(|flags| {
+                if flags[chosen] {
+                    Some(chosen)
+                } else {
+                    flags.iter().position(|v| *v)
+                }
+            })
+        });
+        Self {
+            rooms,
+            tools,
+            index,
+            matches,
+            active,
+        }
+    }
+    fn choose(self, i: usize) {
+        play(Cue::Select);
+        if self.tools.target.get_untracked().is_some() {
+            self.tools.target.set(Some(i))
+        } else {
+            self.index.set(i)
+        }
+    }
+}
+
+fn tile(room: &Room, index: usize, selection: Selection) -> impl IntoView + use<> {
     let name = label(&room.kind).to_owned();
     let position = format!("Floor {:02} · Col {}", room.row, room.col);
     let title = format!("{name} · {position} · Level {}", room.level);
@@ -78,23 +131,89 @@ fn tile(room: &Room, index: usize, selected: RwSignal<usize>) -> impl IntoView +
         room.col + 2,
         room.span()
     );
-    let count = room
-        .dwellers
-        .as_ref()
-        .map(|ids| format!(" · {} assigned", ids.len()))
-        .unwrap_or_default();
+    let reading = Memo::new(move |_| {
+        selection
+            .rooms
+            .with_value(|rooms| selection.tools.overlay.get().reading(&rooms[index]))
+    });
+    let excluded = move || !selection.matches.with(|m| m[index]);
     view! {
         <button class="chamber" class:shaft=room.kind=="Elevator" style=place
-            aria-label=title.clone() title=title aria-pressed=move||(selected.get()==index).to_string()
-            on:click=move |_|{play(Cue::Select);selected.set(index)}>
+            class:excluded=excluded disabled=excluded data-tone=move||reading.with(|v|v.0)
+            aria-label=move||format!("{title} · {}",reading.with(|v|v.1.clone())) aria-pressed=move||(selection.active.get()==Some(index)).to_string()
+            on:click=move |_|selection.choose(index)>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d=symbol(&room.kind)/></svg>
-            <b>{name}</b><span>{position}</span><em>{format!("L{}{count}",room.level)}</em>
+            <b>{name}</b><span>{position}</span><em>{move||reading.with(|v|v.1.clone())}</em>
         </button>
     }
 }
 
-pub fn panel(data: Layout, people: People, tab: RwSignal<&'static str>) -> impl IntoView + use<> {
-    let selected = RwSignal::new(0usize);
+fn diagnostics(data: &Layout, people: People, tools: Tools) -> impl IntoView + use<> {
+    let findings = people.roster.with_value(|roster| data.diagnostics(roster));
+    let total = findings.len();
+    let rows = findings
+        .into_iter()
+        .map(|(i, reason)| {
+            let room = &data.rooms[i];
+            let caption = format!(
+                "{} · F{:02} / C{:02}",
+                label(&room.kind),
+                room.row,
+                room.col
+            );
+            view! {<button on:click=move |_|{
+                play(Cue::Select);
+                tools.report.set(false);
+                tools.target.set(Some(i));
+            }><b>{reason}</b><span>{caption}" →"</span></button>}
+        })
+        .collect_view();
+    view! {
+        <section aria-label="Vault diagnostics" class="diagnostics" hidden=move||!tools.report.get()>
+            <h3>{format!("Vault diagnostics · {total} findings")}</h3>
+            <p>"All rooms · Recorded power and assignment references"</p>
+            {rows}
+        </section>
+        <button class="return-results" hidden=move||tools.target.get().is_none()
+            on:click=move |_|{play(Cue::Select);tools.target.set(None)}>"← Back to results"</button>
+    }
+}
+
+fn minimap(data: &Layout, selection: Selection) -> impl IntoView + use<> {
+    let columns = data.columns;
+    let tiles = data
+        .rooms
+        .iter()
+        .enumerate()
+        .map(|(i, r)| {
+            let name = format!("Locate {} F{} C{}", label(&r.kind), r.row, r.col);
+            let place = format!(
+                "grid-area:{} / {} / span 1 / span {}",
+                r.row + 1,
+                r.col + 1,
+                r.span()
+            );
+            view! {<button style=place aria-label=name.clone() title=name tabindex="-1"
+            disabled=move||!selection.matches.with(|m|m[i])
+            aria-pressed=move||(selection.active.get()==Some(i)).to_string()
+            on:click=move |_|selection.choose(i)></button>}
+        })
+        .collect_view();
+    view! {<div class="mini" aria-label="Minimap" role="group" style=format!("--cols:{columns}")>{tiles}</div>}
+}
+
+pub fn panel(
+    data: Layout,
+    people: People,
+    tab: RwSignal<&'static str>,
+    tools: Tools,
+) -> impl IntoView + use<> {
+    let rooms = StoredValue::new(data.rooms.clone());
+    let selection = Selection::new(tools, rooms);
+    let count = Memo::new(move |_| selection.matches.with(|m| m.iter().filter(|v| **v).count()));
+    let controls = tools.controls(&data.rooms, count);
+    let report = diagnostics(&data, people, tools);
+    let mini = (!data.overlap).then(|| minimap(&data, selection));
     let list = RwSignal::new(data.overlap);
     let scale = RwSignal::new(1usize);
     let columns = data.columns;
@@ -109,10 +228,15 @@ pub fn panel(data: Layout, people: People, tab: RwSignal<&'static str>) -> impl 
         .rooms
         .iter()
         .enumerate()
-        .map(|(i, r)| tile(r, i, selected))
+        .map(|(i, r)| tile(r, i, selection))
         .collect_view();
-    let rooms = StoredValue::new(data.rooms);
-    let details = move || rooms.with_value(|rooms| inspector(&rooms[selected.get()], people, tab));
+    let details = move || {
+        selection
+            .active
+            .get()
+            .map(|i| rooms.with_value(|rooms| inspector(&rooms[i], people, tab)))
+    };
+    let listing = move || data.overlap || (list.get() && tools.target.get().is_none());
     let viewport = NodeRef::<leptos::html::Div>::new();
     let center = move || {
         request_animation_frame(move || {
@@ -130,6 +254,15 @@ pub fn panel(data: Layout, people: People, tab: RwSignal<&'static str>) -> impl 
             );
         });
     };
+    Effect::new(move |_| {
+        selection.active.track();
+        tools.target.track();
+        tools.filters.track();
+        tab.track();
+        if tab.get_untracked() == "Layout" {
+            center()
+        }
+    });
     let sizing = move || {
         let width = [18, 26, 36, 46, 56][scale.get()];
         format!("--cols:{columns};--unit:{width}px")
@@ -138,24 +271,28 @@ pub fn panel(data: Layout, people: People, tab: RwSignal<&'static str>) -> impl 
         <div class="map-tools">
             <div><small>"VAULT SCHEMATIC"</small><h3>{summary}</h3></div>
             <div>
-                <button aria-label="Zoom out" disabled=move||list.get()||scale.get()==0
+                <button aria-expanded=move||tools.report.get().to_string()
+                    on:click=move |_|{play(Cue::Select);tools.report.update(|v|*v = !*v)}>"Scan vault"</button>
+                <button aria-label="Zoom out" disabled=move||listing()||scale.get()==0
                     on:click=move |_|{play(Cue::Select);scale.update(|v|*v-=1);center()}>"−"</button>
-                <button aria-label="Zoom in" disabled=move||list.get()||scale.get()==4
+                <button aria-label="Zoom in" disabled=move||listing()||scale.get()==4
                     on:click=move |_|{play(Cue::Select);scale.update(|v|*v+=1);center()}>"+"</button>
-                <button aria-pressed=move||(!list.get()).to_string() disabled=data.overlap
+                <button aria-pressed=move||(!listing()).to_string() disabled=data.overlap
                     on:click=move |_|{play(Cue::Select);list.set(false);center()}>"Map"</button>
-                <button aria-pressed=move||list.get().to_string()
-                    on:click=move |_|{play(Cue::Select);list.set(true);center()}>"List"</button>
+                <button aria-pressed=move||listing().to_string()
+                    on:click=move |_|{play(Cue::Select);tools.target.set(None);list.set(true);center()}>"List"</button>
             </div>
         </div>
+        {controls}{report}
+        <p hidden=move||count.get()!=0>"No matching rooms. Change the filters or choose Clear."</p>
         {data.overlap.then_some(view!{<p>"Room footprints overlap in this schematic. List view only."</p>})}
-        <div class="blueprint">
+        <div class="blueprint" hidden=move||count.get()==0>
             <div class="viewport" node_ref=viewport tabindex="0" role="region" aria-label="Vault rooms">
-                <div class="floors" class:listing=move||list.get() class:compact=move||scale.get()==0 style=sizing>
+                <div class="floors" class:layered=move||tools.overlay.get()!=tools::Overlay::Off class:listing=move||listing() class:compact=move||scale.get()==0 style=sizing>
                     {floors}{rocks}{tiles}
                 </div>
             </div>
-            <section class="inspector" aria-label="Room inspector" aria-live="polite">{details}</section>
+            <section class="inspector" aria-label="Room inspector"><div aria-live="polite">{details}</div>{mini}</section>
         </div>
         <p class="note">"Read-only · Approximate widths · ◆ Rock · Select a room to inspect it."</p>
     }

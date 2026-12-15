@@ -95,7 +95,56 @@ const { chromium } = require("playwright"),
     await command("layout");
     await p.locator(".chamber").first().waitFor();
     await p.locator(".chamber").first().click();
-    await p.locator(".assigned").getByText(/Ada Park/).waitFor();
+    await p
+      .locator(".assigned")
+      .getByText(/Ada Park/)
+      .waitFor();
+    await line.fill("scan");
+    assert.equal(await suffix.textContent(), " vault");
+    await command("find quarters");
+    const roomCount = p.locator(".layers small");
+    assert.equal(await roomCount.textContent(), "2 / 18 rooms");
+    await p.getByLabel("Floor", { exact: true }).selectOption("3");
+    await p.getByLabel("Room level", { exact: true }).selectOption("1");
+    await p.getByLabel("Occupancy").selectOption("Empty");
+    assert.equal(await roomCount.textContent(), "1 / 18 rooms");
+    await p.getByLabel("Occupancy").selectOption("Occupied");
+    await p.getByText(/No matching rooms/).waitFor();
+    await command("find CAFETERIA");
+    assert.equal(await roomCount.textContent(), "1 / 18 rooms");
+    await p.locator(".inspector h3").getByText("Diner").waitFor();
+    await command("overlay staffing");
+    assert.equal(
+      await p.locator(".chamber:enabled em").textContent(),
+      "1 assigned",
+    );
+    await command("overlay level");
+    assert.equal(
+      await p.locator(".chamber:enabled em").textContent(),
+      "Level 2",
+    );
+    await command("overlay power");
+    await p.locator(".map-tools").getByText("List").click();
+    await command("scan vault");
+    await p.locator(".diagnostics").getByText("Power unknown").waitFor();
+    await p.locator(".diagnostics").getByText("Power off").click();
+    await p.locator(".inspector h3").getByText("Storage").waitFor();
+    assert.equal(
+      await p.locator(".chamber[aria-pressed=true]").getAttribute("data-tone"),
+      "low",
+    );
+    await p.locator(".return-results").click();
+    assert.equal(await p.locator(".listing .chamber:visible").count(), 1);
+    await p.locator(".inspector h3").getByText("Diner").waitFor();
+    await p.locator(".room-filters button").click();
+    await p.getByRole("button", { name: "Locate Science lab F2 C10" }).click();
+    await p.locator(".inspector h3").getByText("Science lab").waitFor();
+    assert.equal(
+      await p.locator(".chamber[aria-pressed=true]").getAttribute("data-tone"),
+      "unknown",
+    );
+    await command("overlay off");
+    await p.getByText("No changes", { exact: true }).waitFor();
     await line.fill("de");
     assert.equal(await suffix.count(), 0);
     await line.fill("res");

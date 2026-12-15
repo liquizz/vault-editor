@@ -173,7 +173,8 @@ fn Workspace(
     let has_resources = !original.with_value(|v| v.is_empty());
     let residents = (!save.roster().is_empty()).then(|| roster::panel(people, invalidate));
     let tab = RwSignal::new("Overview");
-    let map = layout.map(|data| layout::panel(data, people, tab));
+    let tools = layout::Tools::new();
+    let map = layout.map(|data| layout::panel(data, people, tab, tools));
     let population = save.roster().len();
 
     let availability = [
@@ -190,10 +191,14 @@ fn Workspace(
         availability
             .into_iter()
             .filter_map(|(name, ok)| ok.then_some(name))
+            .chain(layout::COMMANDS.iter().copied().filter(|_| map.is_some()))
             .collect(),
         move |cmd| {
             if let Some((name, _)) = availability.iter().find(|(name, _)| *name == cmd) {
                 tab.set(*name)
+            } else {
+                tab.set("Layout");
+                tools.run(cmd);
             }
         },
     );
