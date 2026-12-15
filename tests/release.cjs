@@ -57,6 +57,48 @@ async function check(engine) {
         buffer,
       });
     };
+    const sample = fs.readFileSync("core/tests/demo.b64");
+    await open(sample);
+    const layout = page.locator("nav").getByText("Layout");
+    await layout.tap();
+    assert.equal(await page.locator(".chamber").count(), 18);
+    const tools = page.locator(".map-tools");
+    await tools.getByText("List").tap();
+    const diner = page.getByRole("button", { name: /^Diner · Floor 01/ });
+    await diner.press("Enter");
+    await page.locator(".inspector h3").getByText("Diner").waitFor();
+    await tools.getByText("Map").tap();
+    await page.getByLabel("Zoom in").tap();
+    await page.getByLabel("Zoom out").tap();
+    await page.waitForFunction(() => {
+      const area = document.querySelector(".viewport").getBoundingClientRect();
+      const room = document
+        .querySelector('.chamber[aria-pressed="true"]')
+        .getBoundingClientRect();
+      return (
+        Math.abs(area.left + area.width / 2 - room.left - room.width / 2) < 12
+      );
+    });
+    await page
+      .locator(".assigned")
+      .getByText(/Eli Lane/)
+      .tap();
+    await page
+      .locator(".roster h2")
+      .getByText(/Eli Lane/)
+      .waitFor();
+    await layout.tap();
+    assert.equal(await diner.getAttribute("aria-pressed"), "true");
+    assert(
+      await page
+        .locator(".screen")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    );
+    await page.getByText("No changes", { exact: true }).waitFor();
+    const original = page.waitForEvent("download");
+    await page.locator("a.original").tap();
+    assert.deepEqual(fs.readFileSync(await (await original).path()), sample);
+    await home.tap();
     await open(fs.readFileSync("core/tests/invalid.b64"));
     await page
       .getByRole("status")

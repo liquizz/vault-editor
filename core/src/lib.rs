@@ -5,6 +5,7 @@ mod inventory;
 mod object;
 pub use inventory::{InventoryChanges, Item, MAX_QUANTITY};
 mod resources;
+mod rooms;
 use aes::{
     Aes256,
     cipher::{BlockDecryptMut, BlockEncryptMut, KeyIvInit, block_padding::Pkcs7},
@@ -12,6 +13,7 @@ use aes::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 pub use dwellers::{Attribute, Dweller, DwellerChanges, Roster, SPECIAL};
 pub use resources::{Changes, Resource};
+pub use rooms::{Layout, Rock, Room};
 pub const MAX_CAPS: u32 = 999_999;
 use pbkdf2::pbkdf2_hmac;
 use sha1::Sha1;
@@ -68,6 +70,10 @@ pub struct Save {
 }
 
 impl Save {
+    pub fn layout(&self) -> Option<Layout> {
+        rooms::locate(&self.plain)
+    }
+
     pub fn open(input: &[u8]) -> Result<Self, Error> {
         if input.is_empty() || input.len() > MAX_BYTES {
             return Err(Error::Size);

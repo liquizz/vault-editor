@@ -94,6 +94,25 @@ demo = {"vault": {"storage": {"resources": dict(Nuka=12540, Food=328, Water=240,
         "inventory": {"items": [toy]*4 + [outfit]*2 + [stock_item("DeskFan")]*3
                        + [stock_item("Globe"), unique]}},
         "dwellers": {"dwellers": demo_people}}
+demo["vault"]["rocks"] = [{"r": 3, "c": 5}, {"r": 2, "c": 21}]
+rooms = demo["vault"]["rooms"] = []
+for row, col, kind, size, level, assigned in [
+    (0, 3, "Entrance", 2, 1, [1]),
+    (0, 10, "LivingQuarters", 3, 2, []),
+    (0, 19, "Storage", 2, 1, []),
+    (1, 0, "Geothermal", 3, 3, [2, 3]),
+    (1, 10, "Cafeteria", 3, 2, [4]),
+    (1, 19, "WaterPlant", 2, 1, [5]),
+    (2, 3, "Medbay", 2, 1, [6]),
+    (2, 10, "ScienceLab", 2, 2, []),
+    (3, 10, "LivingQuarters", 3, 1, []),
+    (3, 19, "Storage", 2, 2, []),
+] + [(floor, shaft, "Elevator", 1, 1, []) for floor in range(4) for shaft in [9, 25]]:
+    rooms.append(dict(deserializeID=len(rooms)+1, type=kind, row=row, col=col,
+                      mergeLevel=size, level=level, dwellers=assigned,
+                      currentStateName="Working" if assigned else "Idle"))
+    for person_id in assigned:
+        demo_people[person_id-1]["savedRoom"] = len(rooms)
 encrypted = check_output(['openssl', 'enc', '-aes-256-cbc', '-K', key.hex(),
                           '-iv', iv.hex()], input=json.dumps(demo).encode())
 Path(__file__).with_name('demo.b64').write_bytes(b64encode(encrypted))

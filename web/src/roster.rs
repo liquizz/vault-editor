@@ -4,6 +4,8 @@ use vault_core::{Attribute, DwellerChanges, Roster};
 
 #[derive(Clone, Copy)]
 pub struct People {
+    pub selected: RwSignal<Option<u32>>,
+    pub search: RwSignal<String>,
     pub roster: StoredValue<Roster>,
     pub drafts: RwSignal<DwellerChanges>,
 }
@@ -64,8 +66,8 @@ fn input(
 }
 
 pub fn panel(people: People, invalidate: impl Fn() + Copy + Send + 'static) -> impl IntoView {
-    let search = RwSignal::new(String::new());
-    let selected = RwSignal::new(None::<u32>);
+    let search = people.search;
+    let selected = people.selected;
     let roster = people.roster;
     let results = move || {
         let term = search.get().trim().to_lowercase();

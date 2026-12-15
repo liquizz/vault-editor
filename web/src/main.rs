@@ -2,6 +2,7 @@ mod audio;
 use audio::{Cue, play};
 mod history;
 mod inventory;
+mod layout;
 mod roster;
 mod terminal;
 use js_sys::{Array, Uint8Array};
@@ -135,7 +136,12 @@ fn Workspace(
         .flat_map(|(_, items)| items.iter())
         .filter_map(|&(kind, _, _)| save.value(kind).map(|v| (kind, v.to_owned())))
         .collect();
-    if initial.is_empty() && save.roster().is_empty() && save.inventory().is_empty() {
+    let layout = save.layout();
+    if layout.is_none()
+        && initial.is_empty()
+        && save.roster().is_empty()
+        && save.inventory().is_empty()
+    {
         return view!{<p>"No editable fields found. You can still download an unchanged copy."</p>}.into_any();
     }
     let original = StoredValue::new(initial.clone());
@@ -157,6 +163,8 @@ fn Workspace(
     };
     let people = roster::People {
         roster: StoredValue::new(save.roster().clone()),
+        selected: RwSignal::new(None),
+        search: RwSignal::new(String::new()),
         drafts: RwSignal::new(Default::default()),
     };
     let stock = inventory::Stock::new(save.inventory());
@@ -165,6 +173,7 @@ fn Workspace(
     let has_resources = !original.with_value(|v| v.is_empty());
     let residents = (!save.roster().is_empty()).then(|| roster::panel(people, invalidate));
     let tab = RwSignal::new("Overview");
+    let map = layout.map(|data| layout::panel(data, people, tab));
     let population = save.roster().len();
 
     let availability = [
@@ -172,6 +181,7 @@ fn Workspace(
         ("Resources", has_resources),
         ("Dwellers", population > 0),
         ("Inventory", inventory_panel.is_some()),
+        ("Layout", map.is_some()),
     ];
     let navigation=availability.into_iter().filter(|(_,visible)|*visible).map(|(name,_)|view!{
         <button aria-pressed=move||tab.get()==name on:click=move |_|{play(Cue::Select);tab.set(name)}>{name}</button>
@@ -295,7 +305,7 @@ fn Workspace(
     view!{
         {prompt}
         <nav aria-label="Vault sections">{navigation}</nav>
-        <div class="workspace">
+        <div class="workspace" class:expanded=move||tab.get()=="Layout">
         <section class="editor">
             <div hidden=move||tab.get()!="Overview">
                 <div class="banner">
@@ -313,6 +323,7 @@ fn Workspace(
             <p class="note">"Values up to 999,999. Your vault’s storage limits may be lower."</p></div>
             <div hidden=move||tab.get()!="Inventory" class="sheet">{inventory_panel}</div>
             <div hidden=move||tab.get()!="Dwellers" class="sheet">{residents}</div>
+            <div hidden=move||tab.get()!="Layout" class="sheet layout">{map}</div>
         </section>
         <aside class="review">
             <div class="review-head"><h3>"Review changes"</h3>

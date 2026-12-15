@@ -90,6 +90,12 @@ const { chromium } = require("playwright"),
     ]);
     await chooser.setFiles([]);
     await command("DEMO");
+    await line.fill("lay");
+    assert.equal(await suffix.textContent(), "out");
+    await command("layout");
+    await p.locator(".chamber").first().waitFor();
+    await p.locator(".chamber").first().click();
+    await p.locator(".assigned").getByText(/Ada Park/).waitFor();
     await line.fill("de");
     assert.equal(await suffix.count(), 0);
     await line.fill("res");
@@ -145,6 +151,7 @@ const { chromium } = require("playwright"),
         "Resources",
         "Dwellers",
         "Inventory",
+        "Layout",
         "Overview",
       ]) {
         await go(section);

@@ -10,7 +10,7 @@ Choose **Try demo** to explore the editor with fictional data. The demo supports
 
 ## Terminal controls
 
-The [start screen](docs/terminal.png) accepts `open` and `demo` at the `VLT:/>` prompt. With a save loaded, type `overview`, `resources`, `dwellers` or `inventory` to navigate. Enter `help` for the commands available on the current screen. Commands only trigger local interface actions.
+The [start screen](docs/terminal.png) accepts `open` and `demo` at the `VLT:/>` prompt. With a save loaded, type `overview`, `resources`, `dwellers`, `inventory` or `layout` to navigate. Enter `help` for the commands available on the current screen. Commands only trigger local interface actions.
 
 Type the first letters of a command to see a muted inline suggestion. Press **Tab** or **Right Arrow**, or tap the **Tab** button to complete it. **Escape** dismisses the suggestion. **Enter** runs the command.
 
@@ -21,9 +21,17 @@ Choose **CRT ON** in the header to turn off the scanlines, glow and blinking cur
 ## Workflow
 
 1. Open a copy of an encrypted save up to 8 MiB. **Overview** shows available resource balances, roster size and stored item count.
-2. Switch between **Resources**, **Dwellers** and **Inventory**. Drafts, selections and filters stay in memory while navigating. Only available sections appear.
+2. Switch between **Resources**, **Dwellers**, **Inventory** and **Layout**. Drafts, selections and filters stay in memory while navigating. Only available sections appear.
 3. Check **Review changes** beside the editor or below it on [mobile](docs/mobile-inventory.png). Choose an edit to undo it or **Reset all** to revert the entire draft.
 4. Choose **Verify changes**, then **Download edited copy**. Further edits invalidate the verified download. Closing the file or refreshing discards the draft.
+
+## Vault map
+
+Choose **Try demo → Layout** or type `layout` after opening a supported save. Scroll or swipe to pan and use **−** and **+** to zoom. Select a room to see its floor, column, level, section count, recorded state and assigned dwellers. Choose a linked name to open the roster. **List** provides the same selection controls in floor order.
+
+![Four-floor schematic with room inspector](docs/layout.png)
+
+The map is read-only. Widths are approximate, floors use the save’s row numbers and diamonds mark recorded rocks within the displayed area. Elevators count toward the room total. If inferred room footprints overlap, only the list is available. Missing or unsupported room records can hide Layout without preventing other edits.
 
 ## Local history
 

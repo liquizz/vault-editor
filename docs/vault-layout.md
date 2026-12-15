@@ -26,10 +26,12 @@ Select a room, choose **Move**, then select a highlighted destination. Show a gh
 
 ### 5.1 · Inspect the vault
 
-- [ ] Add an optional room reader in `core/src/rooms.rs` and a synthetic multi-floor demo in `core/tests/reference.py`. Include different merge sizes, obstacles, a shaft, occupied rooms and open space.
+- [x] Add an optional room reader in `core/src/rooms.rs` and a synthetic multi-floor demo in `core/tests/reference.py`. Include different merge sizes, obstacles, a shaft, occupied rooms and open space.
 - [ ] Compare positions against a game screenshot from the same save. Establish coordinate origin, bounds, footprint by type and merge size, obstacle geometry and special records. Keep uncertain geometry visibly unresolved and disable placement where it could affect validation.
-- [ ] Render a scrollable, zoomable map in `web/src/layout.rs` with selectable rooms, a list view and an inspector for type, floor, size, level, state and assigned dwellers. Link known dwellers to the roster. Preserve selection across tabs.
-- [ ] Test malformed, missing and duplicate records. Other editor sections must remain usable. Selection and zoom never dirty the save. Verify the demo on desktop and at 320 px with keyboard and touch.
+- [x] Render a scrollable, zoomable map in `web/src/layout.rs` with selectable rooms, a list view and an inspector for type, floor, size, level, state and assigned dwellers. Link known dwellers to the roster. Preserve selection across tabs.
+- [x] Test malformed, missing and duplicate records. Other editor sections must remain usable. Selection and zoom never dirty the save. Verify the demo on desktop and at 320 px with keyboard and touch.
+
+**Verification so far** — The four-floor demo has 18 selectable records. The public sample below displays 11 after excluding the exterior marker. The schematic estimates three columns per room section and one per elevator. Map geometry still needs a matching game screenshot.
 
 **Done when** the map matches the reference floor by floor, selection identifies the right room and opening Layout leaves an unchanged export byte-equivalent after decryption.
 
