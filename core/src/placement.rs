@@ -19,6 +19,9 @@ impl Room {
     }
 
     pub fn movable(&self) -> Check<()> {
+        if self.planned {
+            return Err("Planned Storage · Undo construction to relocate");
+        }
         if !matches!(
             self.kind.as_str(),
             "Storage"
@@ -44,6 +47,7 @@ impl Room {
 #[derive(Clone, Debug)]
 pub struct LayoutDraft {
     layout: Layout,
+    sandbox: bool,
     done: Vec<LayoutAction>,
     groups: Vec<(usize, Option<String>)>,
     undone: Vec<(Vec<LayoutAction>, Option<String>)>,
@@ -53,6 +57,7 @@ impl LayoutDraft {
     pub fn new(layout: Layout) -> Self {
         Self {
             layout,
+            sandbox: false,
             done: vec![],
             groups: vec![],
             undone: vec![],
@@ -91,10 +96,9 @@ impl LayoutDraft {
         Ok(Some(i))
     }
 
-    fn destination(&self, source: usize, to: Position) -> Check<Option<usize>> {
-        let room = &self.layout.rooms[source];
+    fn destination(&self, source: Option<usize>, span: u16, to: Position) -> Check<Option<usize>> {
         let (row, col) = to;
-        let end = col.checked_add(room.span()).ok_or("Outside vault")?;
+        let end = col.checked_add(span).ok_or("Outside vault")?;
         if row >= self.layout.floors || end > self.layout.columns || (row == 0 && col < 3) {
             return Err("Outside vault");
         }
@@ -114,14 +118,16 @@ impl LayoutDraft {
             .enumerate()
             .filter(|(_, r)| r.row == row)
         {
-            if other.position() == to {
+            if let Some(source) = source
+                && other.position() == to
+            {
                 return self.swap_partner(source, i);
             }
             let right = other.col + other.span();
             if col < right && other.col < end {
                 return Err("Room footprints overlap");
             }
-            aligned |= i != source && (right == col || end == other.col);
+            aligned |= Some(i) != source && (right == col || end == other.col);
         }
         aligned
             .then_some(None)
@@ -130,7 +136,7 @@ impl LayoutDraft {
 
     pub fn preview(&self, source: usize, to: Position) -> Check<Placement> {
         self.eligible(source)?;
-        let swap = self.destination(source, to)?;
+        let swap = self.destination(Some(source), self.layout.rooms[source].span(), to)?;
         let step = Placement {
             source,
             from: self.layout.rooms[source].position(),
@@ -147,6 +153,13 @@ impl LayoutDraft {
             return vec![];
         }
         let width = self.layout.rooms[source].span();
+        self.anchors(width)
+            .into_iter()
+            .filter_map(|pos| self.preview(source, pos).ok())
+            .collect()
+    }
+
+    fn anchors(&self, width: u16) -> BTreeSet<Position> {
         let mut anchors = BTreeSet::new();
         for r in &self.layout.rooms {
             anchors.insert(r.position());
@@ -156,13 +169,47 @@ impl LayoutDraft {
             }
         }
         anchors
+    }
+
+    pub fn storage_sites(&self) -> Vec<Position> {
+        self.anchors(3)
             .into_iter()
-            .filter_map(|pos| self.preview(source, pos).ok())
+            .filter(|&pos| self.preview_storage(pos).is_ok())
             .collect()
+    }
+
+    pub fn preview_storage(&self, to: Position) -> Check<()> {
+        if !self.sandbox {
+            return Err("Construction requires a blueprint");
+        }
+        if self.layout.overlap || !self.layout.obstacles_known {
+            return Err("Unresolved footprints or obstacles");
+        }
+        self.destination(None, 3, to)?;
+        let mut layout = self.layout.clone();
+        let source = layout.rooms.len();
+        append_storage(&mut layout, to);
+        validate(
+            &layout,
+            Placement {
+                source,
+                from: to,
+                to,
+                swap: None,
+            },
+        )
+    }
+
+    pub fn build_storage(&mut self, to: Position) -> Check<()> {
+        self.commit_action(LayoutAction::BuildStorage(to))
     }
 
     fn apply(&mut self, step: LayoutAction) -> Check<()> {
         let checked = match step {
+            LayoutAction::BuildStorage(to) => {
+                self.preview_storage(to)?;
+                step
+            }
             LayoutAction::Transfer(t) => {
                 LayoutAction::Transfer(self.layout.transfer(t.id, t.target)?)
             }
@@ -178,6 +225,15 @@ impl LayoutDraft {
     }
     fn set(&mut self, action: LayoutAction, reverse: bool) {
         let step = match action {
+            LayoutAction::BuildStorage(to) => {
+                // Planned rooms are append-only and cannot move. Undo runs in reverse order.
+                if reverse {
+                    self.layout.rooms.pop();
+                } else {
+                    append_storage(&mut self.layout, to)
+                }
+                return;
+            }
             LayoutAction::Upgrade(u) => {
                 self.layout.rooms[u.index].level = if reverse { u.from } else { u.from + 1 };
                 return;
@@ -243,6 +299,7 @@ impl LayoutDraft {
     }
     pub fn proposal(&self, steps: &[LayoutAction], budget: Option<u32>) -> Check<Self> {
         let mut branch = Self::new(self.layout.clone());
+        branch.sandbox = true;
         for &step in steps {
             branch.commit_action(step)?;
         }
@@ -297,6 +354,27 @@ impl LayoutDraft {
         }
         self.undone.clear();
     }
+}
+
+// Coordinates identify builds in the action log. Allocate a local display ID
+// outside the imported ID set so roster lookups never alias an existing room.
+fn append_storage(layout: &mut Layout, (row, col): Position) {
+    let ids: BTreeSet<_> = layout.rooms.iter().map(|r| r.id).collect();
+    let id = (0..=u32::MAX).rev().find(|i| !ids.contains(i)).unwrap();
+    layout.rooms.push(Room {
+        id,
+        planned: true,
+        kind: "Storage".into(),
+        row,
+        col,
+        merge_level: 1,
+        level: 1,
+        current_state_name: Some("Planned".into()),
+        power: None,
+        dwellers: Some(vec![]),
+        busy: false,
+        conflict: false,
+    });
 }
 
 fn proposed(room: &Room, i: usize, step: Placement) -> Position {
@@ -485,6 +563,79 @@ mod tests {
             .iter()
             .position(|r| r.position() == pos)
             .unwrap()
+    }
+
+    #[test]
+    fn construction_is_local_and_reversible() {
+        let mut live = demo();
+        let site = (2, 22);
+        assert!(live.build_storage(site).is_err());
+        let mut d = live.proposal(&[], None).unwrap();
+        assert_eq!(d.storage_sites(), [(2, 0), (2, 16), site, (3, 6)]);
+        d.build_storage(site).unwrap();
+        let index = at(&d, site);
+        let room = &d.layout.rooms[index];
+        assert!(room.planned && room.power.is_none());
+        assert_eq!((room.span(), room.level), (3, 1));
+        assert!(d.quote(index).is_err());
+        assert!(d.layout.transfer(3, index).is_err());
+        assert_eq!(d.spent(), 0);
+        let steps = d.actions().to_vec();
+        assert!(d.build_storage(site).is_err());
+        d.undo().unwrap();
+        assert!(live.same_rooms(d.layout()));
+        assert!(d.build_storage((2, 19)).is_err());
+        assert!(d.can_redo());
+        d.redo(None).unwrap();
+        assert_eq!(steps, d.actions());
+        d.build_storage((2, 0)).unwrap();
+        let copy = live.proposal(d.actions(), None).unwrap();
+        assert!(copy.same_rooms(d.layout()));
+        d.reset();
+        assert!(live.same_rooms(d.layout()));
+    }
+
+    #[test]
+    fn structural_plans_cannot_reach_save_writer() {
+        let mut live = demo();
+        let lab = at(&live, (2, 10));
+        let mut d = live.proposal(&[], Some(5000)).unwrap();
+        d.upgrade(d.quote(lab).unwrap(), Some(5000)).unwrap();
+        d.build_storage((2, 22)).unwrap();
+        assert!(
+            live.apply_plan("Mixed".into(), d.actions(), Some(5000))
+                .is_err()
+        );
+        assert!(live.actions().is_empty());
+        assert_eq!(live.layout.rooms[lab].level, 2);
+        let save = crate::Save::open(include_bytes!("../tests/demo.b64")).unwrap();
+        assert!(
+            save.build_copy(
+                &Default::default(),
+                &Default::default(),
+                &Default::default(),
+                d.actions()
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn construction_rejects_unsafe_sites() {
+        let mut d = demo().proposal(&[], None).unwrap();
+        for pos in [(0, 0), (2, u16::MAX), (4, 1), (3, 3), (2, 10), (2, 19)] {
+            assert!(d.build_storage(pos).is_err());
+        }
+        let i = at(&d, (2, 10));
+        d.layout.rooms[i].kind = "Storage".into();
+        d.layout.rooms[i].level = 1;
+        assert_eq!(d.preview_storage((2, 16)), Err("Possible automatic merge"));
+        d.layout.obstacles_known = false;
+        assert!(d.storage_sites().is_empty());
+        d.layout.obstacles_known = true;
+        d.layout.rooms.retain(|r| r.kind != "Entrance");
+        assert_eq!(d.preview_storage((2, 22)), Err("Missing entrance"));
+        assert!(d.actions().is_empty());
     }
 
     #[test]

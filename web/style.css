@@ -1744,3 +1744,12 @@ a.primary:hover,
     width: 100%;
   }
 }
+
+.chamber.planned {
+  border: 2px dashed var(--green);
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 6px,
+    #48ff7926 6px 9px
+  );
+}

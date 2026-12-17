@@ -63,6 +63,7 @@ impl Overlay {
         let count = room.dwellers.as_ref().map(Vec::len);
         match self {
             Self::Fit => super::staff::fit(room, people),
+            Self::Off if room.planned => ("", "L1 · New".into()),
             Self::Off => (
                 "",
                 format!(

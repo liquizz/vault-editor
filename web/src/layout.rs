@@ -75,7 +75,7 @@ fn inspector(
         },
     );
     view! {
-        <small>{format!("ROOM / {:03}",room.id)}</small>
+        <small>{if room.planned{"BLUEPRINT / NEW".into()}else{format!("ROOM / {:03}",room.id)}}</small>
         <h3>{label(&room.kind).to_owned()}</h3>
         <dl>
         <dt>"Floor"</dt><dd>{format!("{:02}",room.row)}</dd>
@@ -83,6 +83,7 @@ fn inspector(
         <dt>"Level"</dt><dd>{room.level}</dd>
         <dt>"Sections"</dt><dd>{room.merge_level}</dd>
         <dt>"Power"</dt><dd>{room.power_label()}</dd>
+        {room.planned.then_some(view!{<dt>"Capacity"</dt><dd>"Unknown"</dd>})}
         <dt>"State"</dt><dd>{room.current_state_name.clone().unwrap_or_else(||"Unknown".into())}</dd>
         <dt>"Assigned"</dt><dd>{assigned}</dd>
         </dl>
@@ -118,7 +119,7 @@ impl Selection {
         let active = Memo::new(move |_| {
             let chosen = tools.target.get().unwrap_or_else(|| index.get());
             matches.with(|flags| {
-                if flags[chosen] {
+                if flags.get(chosen) == Some(&true) {
                     Some(chosen)
                 } else {
                     flags.iter().position(|v| *v)
@@ -147,7 +148,11 @@ impl Selection {
 }
 
 fn tile(room: &Room, index: usize, selection: Selection, people: People) -> impl IntoView + use<> {
-    let name = label(&room.kind).to_owned();
+    let name = if room.planned {
+        "+ Storage".to_owned()
+    } else {
+        label(&room.kind).to_owned()
+    };
     let position = format!("Floor {:02} · Col {}", room.row, room.col);
     let title = format!("{name} · {position} · Level {}", room.level);
     let place = format!(
@@ -166,7 +171,7 @@ fn tile(room: &Room, index: usize, selection: Selection, people: People) -> impl
     let pos = room.position();
     let excluded = move || !selection.matches.with(|m| m[index]) && plan.source.get().is_none();
     view! {
-        <button class="chamber" class:shaft=room.kind=="Elevator" style=place
+        <button class="chamber" class:planned=room.planned class:shaft=room.kind=="Elevator" style=place
             class:excluded=excluded disabled=excluded data-tone=move||reading.with(|v|v.0)
             aria-label=move||format!("{title} · {}",reading.with(|v|v.1.clone())) aria-pressed=move||(selection.active.get()==Some(index)).to_string()
             draggable=draggable.to_string()
@@ -176,7 +181,7 @@ fn tile(room: &Room, index: usize, selection: Selection, people: People) -> impl
                 ev.prevent_default();
                 if let Some(id)=plan.dragging.get_untracked(){plan.offer(id,index)}else{plan.propose(pos)}
             }
-            on:click=move |_|if plan.source.get_untracked().is_some(){plan.propose(pos)}else{selection.choose(index)}>
+            on:click=move |_|if plan.source.get_untracked().is_some()||plan.building.get_untracked(){plan.propose(pos)}else{selection.choose(index)}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d=symbol(&room.kind)/></svg>
             <b>{name}</b><span>{position}</span><em>{move||reading.with(|v|v.1.clone())}</em>
         </button>
@@ -374,13 +379,13 @@ fn render(
         <p hidden=move||count.get()!=0>"No matching rooms. Change the filters or choose Clear."</p>
         {data.overlap.then_some(view!{<p>"Room footprints overlap in this schematic. List view only."</p>})}
         <div inert=move||plan.book.before.get()>{planner::toolbar(selection)}</div>
-        <div class="blueprint" hidden=move||count.get()==0>
+        <div class="blueprint" hidden=move||count.get()==0&&!plan.building.get()>
             <div class="viewport" node_ref=viewport tabindex="0" role="region" aria-label="Vault rooms">
                 <div class="floors" on:click=move|ev|plan.blank(&ev)
                     on:dragover=move|ev|if plan.source.get_untracked().is_some()||plan.dragging.get_untracked().is_some(){ev.prevent_default()}
                     on:drop=move|ev|{ev.prevent_default();plan.blank(&ev)}
                     class:layered=move||tools.overlay.get()!=tools::Overlay::Off class:listing=move||listing() class:compact=move||scale.get()==0 style=sizing>
-                    {floors}{rocks}{tiles}{planner::targets(plan)}
+                    {floors}{rocks}{tiles}{planner::targets(plan)}{planner::build_targets(plan)}
                 </div>
             </div>
             <section class="inspector" aria-label="Room inspector"><div aria-live="polite">{details}</div>{mini}</section>

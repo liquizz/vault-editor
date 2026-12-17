@@ -12,6 +12,9 @@ pub struct Planner {
     pub index: RwSignal<usize>,
     pub list: RwSignal<bool>,
     pub scale: RwSignal<usize>,
+    pub building: RwSignal<bool>,
+    sites: StoredValue<Vec<Position>>,
+    site: RwSignal<Option<Position>>,
     pub source: RwSignal<Option<usize>>,
     options: StoredValue<Vec<Placement>>,
     pub pending: RwSignal<Option<Placement>>,
@@ -68,6 +71,9 @@ impl Planner {
             scale: RwSignal::new(1),
 
             index: RwSignal::new(0),
+            building: RwSignal::new(false),
+            sites: StoredValue::new(Vec::new()),
+            site: RwSignal::new(None),
             source: RwSignal::new(None),
             options: StoredValue::new(Vec::new()),
             pending: RwSignal::new(None),
@@ -79,6 +85,8 @@ impl Planner {
         self.draft.with(|d| d.groups().count())
     }
     pub fn cancel(self) {
+        self.building.set(false);
+        self.site.set(None);
         self.transfer.set(None);
         self.dragging.set(None);
         self.upgrading.set(None);
@@ -147,6 +155,17 @@ impl Planner {
         play(Cue::Select);
     }
     pub fn propose(self, to: Position) {
+        if self.building.get_untracked() {
+            let result = self.draft.with_untracked(|d| d.preview_storage(to));
+            self.site.set(result.ok().map(|_| to));
+            self.issue.set(result.err());
+            play(if result.is_ok() {
+                Cue::Select
+            } else {
+                Cue::Error
+            });
+            return;
+        }
         let Some(i) = self.source.get_untracked() else {
             return;
         };
@@ -163,7 +182,7 @@ impl Planner {
     // Room buttons and highlighted targets handle their own precise positions.
     pub fn blank(self, event: &web_sys::MouseEvent) {
         use wasm_bindgen::JsCast;
-        if self.source.get_untracked().is_none()
+        if (self.source.get_untracked().is_none() && !self.building.get_untracked())
             || self.list.get_untracked()
             || event.target() != event.current_target()
         {
@@ -220,6 +239,7 @@ impl Planner {
                             );
                         }
                         match steps[0] {
+                            LayoutAction::BuildStorage(to) => site_label(to),
                             LayoutAction::Transfer(t) => format!(
                                 "{} #{} · {} #{} → {} #{}",
                                 super::staff::name(people, t.id),
@@ -253,7 +273,7 @@ impl Planner {
             {rows}
             <p class="upgrade-total" hidden=move||self.spent()==0>{move||self.summary()}</p>
             <p hidden=move||self.count()==0>"Layout changes are preview only. Reset layout to download other edits."</p>
-            <p role="alert" hidden=move||self.issue.get().is_none()>{move||self.issue.get()}</p>
+            <p role="alert" hidden=move||self.book.active.get()||self.issue.get().is_none()>{move||self.issue.get()}</p>
         }
     }
 }
@@ -343,6 +363,69 @@ fn upgrade_controls(selection: Selection) -> impl IntoView {
     }
 }
 
+fn site_label((row, col): Position) -> String {
+    format!("F{row:02} C{col:02}–{:02} · Storage", col + 2)
+}
+
+fn construction(selection: Selection) -> impl IntoView {
+    let plan = selection.plan;
+    let sites = plan.sites.get_value();
+    let hint = if sites.is_empty() {
+        "No safe sites found"
+    } else {
+        "Choose a highlighted site"
+    };
+    let options = sites
+        .iter()
+        .map(|&to| view! {<option value=position(to)>{site_label(to)}</option>})
+        .collect_view();
+    let choose = move |ev| {
+        let value = event_target_value(&ev);
+        plan.issue.set(None);
+        plan.site
+            .set(sites.iter().copied().find(|&to| position(to) == value));
+    };
+    let confirm = move |_| {
+        let Some(to) = plan.site.get_untracked() else {
+            return;
+        };
+        let index = plan.draft.with_untracked(|d| d.layout().rooms.len());
+        plan.change(|d| d.build_storage(to));
+        if plan.issue.get_untracked().is_none() {
+            plan.index.set(index);
+            if selection.tools.target.get_untracked().is_some()
+                || selection.tools.filters.get_untracked() != Default::default()
+            {
+                selection.tools.target.set(Some(index));
+            }
+        }
+    };
+    view! {
+        <div class="destinations">
+            <select aria-label="Storage site" prop:value=move||plan.site.get().map(position).unwrap_or_default() on:change=choose>
+                <option value="">{hint}</option>{options}
+            </select>
+            <button class="primary" disabled=move||plan.site.get().is_none() on:click=confirm>"Confirm build"</button>
+            <button on:click=move |_|plan.cancel()>"Cancel"</button>
+        </div>
+    }
+}
+
+pub(super) fn build_targets(plan: Planner) -> impl IntoView {
+    move || {
+        plan.building.get().then(|| {
+            plan.sites.get_value().into_iter().map(|to|{
+        let (row,col)=to;
+        let style=format!("grid-area:{} / {} / span 1 / span 3",row+1,col+2);
+        let title=format!("Build {}",site_label(to));
+        view!{<button class="landing-zone" style=style aria-label=title.clone() title=title
+            class:proposed=move||plan.site.get()==Some(to)
+            on:click=move |_|plan.propose(to)>"+ L1"</button>}
+    }).collect_view()
+        })
+    }
+}
+
 pub(super) fn toolbar(selection: Selection) -> impl IntoView {
     let plan = selection.plan;
     let active = selection.active;
@@ -354,6 +437,16 @@ pub(super) fn toolbar(selection: Selection) -> impl IntoView {
     let feedback = move || {
         if let Some(message) = plan.issue.get() {
             return message.to_owned();
+        }
+        if plan.building.get() {
+            let site = plan
+                .site
+                .get()
+                .map(site_label)
+                .unwrap_or_else(|| "Build Storage".into());
+            return format!(
+                "{site} · L1 · 1 section · Cost, capacity and power unknown · Esc to cancel"
+            );
         }
         if let Some(step) = plan.pending.get() {
             return plan.draft.with(|d| describe(d.layout(), step));
@@ -379,8 +472,14 @@ pub(super) fn toolbar(selection: Selection) -> impl IntoView {
     };
     view! {
         <div class="planner">
-            <div class="plan-row" hidden=move||plan.source.get().is_some()>
+            <div class="plan-row" hidden=move||plan.source.get().is_some()||plan.building.get()>
                 <small>"LAYOUT PREVIEW"</small>
+                <button hidden=!plan.sandbox on:click=move |_|{
+                    plan.cancel();
+                    plan.sites.set_value(plan.draft.with_untracked(LayoutDraft::storage_sites));
+                    plan.building.set(true);
+                    play(Cue::Select);
+                }>"Build"</button>
                 <button disabled=move||active.get().is_none()||lock().is_some()||plan.source.get().is_some()
                     on:click=move |_|if let Some(i)=active.get_untracked(){plan.start(i)}>"Move"</button>
                 <button disabled=move||plan.count()==0 on:click=move |_|plan.history("undo")>"Undo"</button>
@@ -388,9 +487,10 @@ pub(super) fn toolbar(selection: Selection) -> impl IntoView {
                 <button disabled=move||plan.count()==0&&!plan.draft.with(LayoutDraft::can_redo)
                     on:click=move |_|plan.change(|d|{d.reset();Ok(())})>"Reset layout"</button>
             </div>
+            {move||plan.building.get().then(||construction(selection))}
             {move||plan.source.get().map(|_|destinations(plan))}
             <div class="plan-status" role="status">{feedback}</div>
-            {upgrade_controls(selection)}
+            {move||(!plan.building.get()).then(||upgrade_controls(selection))}
         </div>
     }
 }

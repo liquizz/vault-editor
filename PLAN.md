@@ -86,7 +86,7 @@ See the [layout editor plan](docs/vault-layout.md) for the proposed interface, s
 
 See the [construction and optimization plan](docs/construction.md) for the demo walkthrough, proposed rules and acceptance checks. Structural changes stay in local blueprints until each operation is verified in game.
 
-- [ ] 6.1 Build a single Storage room with placement feedback and reversible local plans.
+- [x] 6.1 Build a single Storage room with placement feedback and reversible local plans.
 - [ ] 6.2 Preview demolition and protect access to remaining rooms.
 - [ ] 6.3 Merge and split compatible empty rooms explicitly.
 - [ ] 6.4 Suggest staffing improvements with an explanation and user confirmation.

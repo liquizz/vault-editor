@@ -79,6 +79,14 @@ Transfers are limited to eligible workers already assigned to supported rooms. C
 
 Plans are separate from save history. They contain names, operations and fingerprints of the source and starting edits. They do not contain the vault file. Anyone using this browser profile can access them. Clearing site data or browser storage eviction can erase plans. If storage is blocked, you can still plan and apply in memory. Keep the original file and a record of starting edits.
 
+### Build Storage in a blueprint
+
+In **Try demo → Layout → New blueprint → Build**, choose a striped **+ L1** site or select **F02 C22–24** from the list. Choose **Confirm build** to add one level 1 Storage section. Clicking an occupied space or a rock explains why the site is blocked. Press Escape to cancel.
+
+Use **Undo**, **Redo** and **Starting layout** to compare changes. **Save plan** keeps the proposal in this browser, including the imported room IDs used to check replay. Construction costs, power and capacity effects are unknown. Plans containing construction cannot be applied or exported. Undo the builds to apply other eligible changes.
+
+![Storage construction preview with four sites and floor 02 selected](docs/construction.png)
+
 ## Local history
 
 History is optional. Opening, editing, verifying and downloading alone never add a revision. The demo cannot be saved.

@@ -12,6 +12,7 @@ pub struct Upgrade {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum LayoutAction {
+    BuildStorage(Position),
     Place(Placement),
     Transfer(crate::Transfer),
     Upgrade(Upgrade),
@@ -62,7 +63,9 @@ impl LayoutDraft {
             .iter()
             .map(|action| match action {
                 LayoutAction::Upgrade(u) => u.cost,
-                LayoutAction::Place(_) | LayoutAction::Transfer(_) => 0,
+                LayoutAction::BuildStorage(_)
+                | LayoutAction::Place(_)
+                | LayoutAction::Transfer(_) => 0,
             })
             .sum()
     }

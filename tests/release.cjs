@@ -107,6 +107,16 @@ async function check(engine) {
     await page.getByText("New blueprint").tap();
     await page.locator(".candidates button").first().tap();
     await page.getByText("Confirm transfer").tap();
+    await page.getByText("Build", { exact: true }).tap();
+    await page.getByLabel("Storage site").selectOption("F02 C22");
+    await page.getByText("Confirm build").tap();
+    assert.equal(await page.locator(".chamber.planned").count(), 1);
+    assert(await page.getByText("Apply plan").isDisabled());
+    assert(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
     await page.getByLabel("Blueprint name").fill("Diner");
     await page.getByText("Save plan", { exact: true }).tap();
     await page.getByText("Local plans up to date.").waitFor();

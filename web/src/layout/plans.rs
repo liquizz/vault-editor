@@ -20,6 +20,31 @@ struct Record {
     source: String,
     start: String,
     steps: Vec<LayoutAction>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    room_ids: Vec<u32>,
+}
+fn builds(steps: &[LayoutAction]) -> usize {
+    steps
+        .iter()
+        .filter(|s| matches!(s, LayoutAction::BuildStorage(_)))
+        .count()
+}
+fn imported_ids(d: &LayoutDraft) -> Vec<u32> {
+    d.layout()
+        .rooms
+        .iter()
+        .filter(|r| !r.planned)
+        .map(|r| r.id)
+        .collect()
+}
+impl Record {
+    fn compatible(&self, base: RwSignal<LayoutDraft>) -> bool {
+        match self.version {
+            1 => builds(&self.steps) == 0,
+            2 => base.with(imported_ids) == self.room_ids,
+            _ => false,
+        }
+    }
 }
 type Library = BTreeMap<String, Record>;
 #[derive(Clone, Copy, PartialEq)]
@@ -57,6 +82,7 @@ pub(super) fn summary(steps: &[LayoutAction]) -> String {
     let (mut moves, mut upgrades, mut transfers, mut cost) = (0, 0, 0, 0u64);
     for step in steps {
         match step {
+            LayoutAction::BuildStorage(_) => (),
             LayoutAction::Place(_) => moves += 1,
             LayoutAction::Upgrade(u) => {
                 upgrades += 1;
@@ -71,6 +97,13 @@ pub(super) fn summary(steps: &[LayoutAction]) -> String {
     } else {
         ""
     };
+    let added = builds(steps);
+    if added > 0 {
+        return format!(
+            "+{added} Storage · +{} columns · Construction cost unknown · {moves} moves · {transfers} transfers · {upgrades} upgrades (est. {cost} caps){caveat}",
+            added * 3
+        );
+    }
     format!(
         "{} · {} · {} · Est. {cost} caps{caveat}",
         count(moves, "move"),
@@ -145,11 +178,18 @@ impl Book {
         self.key.get().as_ref() != Some(&self.start.get())
     }
     fn record(self) -> Record {
+        let steps = self.branch.with(|d| d.actions().to_vec());
+        let structural = builds(&steps) > 0;
         Record {
-            version: 1,
+            version: if structural { 2 } else { 1 },
+            room_ids: if structural {
+                self.base.with(imported_ids)
+            } else {
+                vec![]
+            },
             source: self.source.get_value(),
             start: self.start.get(),
-            steps: self.branch.with(|d| d.actions().to_vec()),
+            steps,
         }
     }
     pub fn dirty(self) -> bool {
@@ -193,6 +233,10 @@ impl Book {
                 self.say("Unreadable library. No plans replaced.");
                 return;
             };
+            if entries.values().any(|r| !matches!(r.version, 1 | 2)) {
+                self.say("Unsupported blueprint version. Library left unchanged.");
+                return;
+            }
             self.raw.set(Some(raw));
             self.library.set(entries);
             self.say(if changed {
@@ -223,7 +267,7 @@ impl Book {
             String::new()
         };
         let steps = match saved {
-            Some(r) if r.version != 1 || r.source != self.source.get_value() => {
+            Some(r) if !r.compatible(p.draft) || r.source != self.source.get_value() => {
                 self.say("Incompatible plan or different vault file.");
                 return;
             }
@@ -404,7 +448,7 @@ fn alternatives(
             .get()
             .into_iter()
             .filter(|(_, r)| {
-                r.version == 1 && r.start == b.start.get() && r.source == b.source.get_value()
+                r.compatible(b.base) && r.start == b.start.get() && r.source == b.source.get_value()
             })
             .map(|(name, _)| name)
             .collect::<Vec<_>>()
@@ -462,7 +506,14 @@ fn sandbox(p: Planner) -> impl IntoView {
             } else {
                 b.variant.get()
             };
-            format!("{title} · {} · {remaining}", summary(d.actions()))
+            if builds(d.actions()) > 0 {
+                format!(
+                    "{title} · {} · Blueprint only. Construction cannot be applied or exported.",
+                    summary(d.actions())
+                )
+            } else {
+                format!("{title} · {} · {remaining}", summary(d.actions()))
+            }
         })
     };
     let blocked = move || {
@@ -479,7 +530,7 @@ fn sandbox(p: Planner) -> impl IntoView {
                 <button aria-pressed=move||(!b.before.get()).to_string() on:click=move |_|compare(false)>"Proposal"</button>
                 {alternatives(p,compare)}
                 <button disabled=move||blocked()||b.before.get()||b.raw.get().is_none() on:click=move |_|b.write(false,false)>"Save plan"</button>
-                <button disabled=move||blocked()||b.before.get() on:click=move |_|b.prompt.set(Some(Prompt::Apply))>"Apply plan"</button>
+                <button disabled=move||blocked()||b.before.get()||b.branch.with(|d|builds(d.actions())>0) on:click=move |_|b.prompt.set(Some(Prompt::Apply))>"Apply plan"</button>
                 <button disabled=move||b.busy.get() on:click=move |_|if b.dirty(){b.prompt.set(Some(Prompt::Discard))}else{b.close(p)}>"Close plan"</button>
             </div>
             <p>{totals}</p>

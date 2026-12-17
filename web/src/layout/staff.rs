@@ -86,8 +86,8 @@ fn preview(plan: Planner, people: People, t: Transfer) -> impl IntoView {
 }
 
 fn candidates(data: &Layout, people: People, index: usize, plan: Planner) -> AnyView {
-    let room = &data.rooms[index];
-    let Some((stat, capacity)) = room.job() else {
+    let Some((room, (stat, capacity))) = data.rooms.get(index).and_then(|r| Some((r, r.job()?)))
+    else {
         return view!{<p>"Select Power, Diner, Water, Medbay or Science lab to compare workers."</p>}.into_any();
     };
     let title = format!("{} #{} · Base {stat}", label(&room.kind), room.id);
@@ -144,7 +144,7 @@ pub(super) fn panel(selection: Selection, people: People) -> impl IntoView {
             .get()
             .map(|index| {
                 plan.draft
-                    .with(|d| candidates(d.layout(), people, index, plan))
+                    .with_untracked(|d| candidates(d.layout(), people, index, plan))
             })
             .into_any()
     };

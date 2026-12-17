@@ -1,6 +1,6 @@
 # Milestone 6 · Construction and optimization
 
-**Goal** — Try structural changes in a local blueprint, compare alternatives and understand the tradeoffs before choosing a design. Start with a playable workflow in the synthetic demo. All rules below are proposed simulation rules until checked against game saves.
+**Goal** — Try structural changes in a local blueprint, compare alternatives and understand the tradeoffs before choosing a design. Start with a walkthrough in the synthetic demo. All rules below are proposed simulation rules until checked against game saves.
 
 ## First walkthrough
 
@@ -15,10 +15,10 @@ Use the existing terminal styling and sound preference. Show additions with a pl
 
 ### 6.1 · Build one room
 
-- [ ] Add a Rust simulation layer over the [existing draft](../core/src/placement.rs). Give imported rooms stable references by validated save ID and proposed rooms separate blueprint-local IDs. Never use a sorted display index as persistent identity. Reject duplicates, missing targets and stale preconditions.
-- [ ] Extract shared footprint and connectivity checks. Start with Storage, one section, level 1, inside existing floor and column bounds. Require side contact, clear cells, entrance access and intact shafts. Block unresolved geometry, obstacles, overlap and potential automatic merges.
-- [ ] Add Build, preview, confirm, cancel, undo and redo. Mark power and capacity effects unknown. Keep synthetic rooms out of staffing and upgrade actions until their rules are supported.
-- [ ] Extend [local plans](../web/src/layout/plans.rs) with a versioned operation format. Preserve existing v1 plans and ordinary Apply behavior. Replay structural plans against the same source and starting draft. Reject unsupported versions without overwriting them. Support comparison and in-memory use when storage is denied.
+- [x] Add a Rust simulation layer over the [existing draft](../core/src/placement.rs). Give imported rooms stable references by validated save ID and proposed rooms separate blueprint-local IDs. Never use a sorted display index as persistent identity. Reject duplicates, missing targets and stale preconditions.
+- [x] Extract shared footprint and connectivity checks. Start with Storage, one section, level 1, inside existing floor and column bounds. Require side contact, clear cells, entrance access and intact shafts. Block unresolved geometry, obstacles, overlap and potential automatic merges.
+- [x] Add Build, preview, confirm, cancel, undo and redo. Mark power and capacity effects unknown. Keep synthetic rooms out of staffing and upgrade actions until their rules are supported.
+- [x] Extend [local plans](../web/src/layout/plans.rs) with a versioned operation format. Preserve existing v1 plans and ordinary Apply behavior. Replay structural plans against the same source and starting draft. Reject unsupported versions without overwriting them. Support comparison and in-memory use when storage is denied.
 
 **Exit check** — Complete steps 1–3 of the walkthrough and reopen a saved build. Undo restores the exact starting layout. A blocked or canceled build leaves the plan and redo history intact.
 

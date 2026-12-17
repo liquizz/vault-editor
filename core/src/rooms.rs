@@ -10,6 +10,8 @@ const LIMIT: u16 = 64;
 pub struct Room {
     #[serde(rename = "deserializeID")]
     pub id: u32,
+    #[serde(skip)]
+    pub planned: bool,
     #[serde(rename = "type")]
     pub kind: String,
     pub row: u16,
