@@ -84,7 +84,13 @@ See the [layout editor plan](docs/vault-layout.md) for the proposed interface, s
 
 ### 6. Construction and optimization
 
-Investigate building and demolishing rooms, merging and splitting them, and automatically optimizing layouts and assignments. Start with simulations in blueprint mode. Verify the game rules for each operation before enabling export.
+See the [construction and optimization plan](docs/construction.md) for the demo walkthrough, proposed rules and acceptance checks. Structural changes stay in local blueprints until each operation is verified in game.
+
+- [ ] 6.1 Build a single Storage room with placement feedback and reversible local plans.
+- [ ] 6.2 Preview demolition and protect access to remaining rooms.
+- [ ] 6.3 Merge and split compatible empty rooms explicitly.
+- [ ] 6.4 Suggest staffing improvements with an explanation and user confirmation.
+- [ ] 6.5 Suggest moves and swaps to free contiguous space on a selected floor.
 
 ## Release checks
 

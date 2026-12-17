@@ -106,4 +106,4 @@ Use the same Rust validation for preview and export. Bind actions to the importe
 
 Run Rust tests and Chromium, Firefox and WebKit workflows with synthetic fixtures only. Include a combined room, resource, inventory and dweller edit, network monitoring and history reopen. Record platform, game version, operation, reload result and persistence after a second save. Keep unverified operations in demo or preview until tested on backed-up disposable copies. Never commit personal saves.
 
-Milestone 6 will explore construction, demolition, merging, splitting and automated optimization in blueprint mode first. Elevator relocation, moving occupied rooms and downgrades remain outside the initial scope.
+[Milestone 6](construction.md) will explore construction, demolition, merging, splitting and automated optimization in blueprint mode first. Elevator relocation, moving occupied rooms and downgrades remain outside the initial scope.
